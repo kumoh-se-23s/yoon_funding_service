@@ -1,9 +1,9 @@
-package service;
+package server.service;
 
 import lombok.*;
-import persistence.dao.ReviewDAO;
-import persistence.dto.ReviewDTO;
-import persistence.dto.UserDTO;
+import server.persistence.dao.ReviewDAO;
+import server.persistence.dto.ReviewDTO;
+import server.persistence.dto.UserDTO;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

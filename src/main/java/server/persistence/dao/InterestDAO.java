@@ -1,6 +1,6 @@
-package persistence.dao;
+package server.persistence.dao;
 
-import persistence.dto.InterestDTO;
+import server.persistence.dto.InterestDTO;
 
 import java.sql.*;
 

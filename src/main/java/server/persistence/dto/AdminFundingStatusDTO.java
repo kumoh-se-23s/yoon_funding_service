@@ -1,4 +1,4 @@
-package persistence.dto;
+package server.persistence.dto;
 
 import java.math.BigDecimal;
 import lombok.AllArgsConstructor;

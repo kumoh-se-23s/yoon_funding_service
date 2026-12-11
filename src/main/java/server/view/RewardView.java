@@ -1,14 +1,10 @@
-package view;
+package server.view;
 
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import persistence.dao.RewardDAO;
-import persistence.dto.FundingSupportDTO;
-import persistence.dto.ProjectDTO;
-import persistence.dto.RewardDTO;
-import service.*;
+import server.persistence.dto.FundingSupportDTO;
+import server.persistence.dto.RewardDTO;
+import server.service.*;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @RequiredArgsConstructor

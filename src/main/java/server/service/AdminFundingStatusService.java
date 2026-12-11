@@ -1,9 +1,9 @@
-package service;
+package server.service;
 
-import exception.DataAccessException;
-import persistence.dao.AdminFundingStatusDAO;
-import persistence.dto.AdminFundingStatusDTO;
-import persistence.dto.UserDTO;
+import server.exception.DataAccessException;
+import server.persistence.dao.AdminFundingStatusDAO;
+import server.persistence.dto.AdminFundingStatusDTO;
+import server.persistence.dto.UserDTO;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

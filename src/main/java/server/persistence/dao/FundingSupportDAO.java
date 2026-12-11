@@ -1,7 +1,7 @@
-package persistence.dao;
+package server.persistence.dao;
 
-import persistence.dto.FundingSupportDTO;
-import persistence.dto.SupportDTO;
+import server.persistence.dto.FundingSupportDTO;
+import server.persistence.dto.SupportDTO;
 
 import java.sql.*;
 import java.util.ArrayList;

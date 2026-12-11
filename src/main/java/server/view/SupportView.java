@@ -1,21 +1,21 @@
-package view;
+package server.view;
 
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
-import persistence.dto.ProjectDTO;
-import persistence.dto.RewardDTO;
-import persistence.dto.SupportRequestDTO;
-import persistence.dto.UserDTO;
-import service.FundingSupportService;
-import service.ProjectService;
-import service.RewardService;
+import server.persistence.dto.ProjectDTO;
+import server.persistence.dto.RewardDTO;
+import server.persistence.dto.SupportRequestDTO;
+import server.persistence.dto.UserDTO;
+import server.service.FundingSupportService;
+import server.service.ProjectService;
+import server.service.RewardService;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import exception.DataAccessException;
+
+import server.exception.DataAccessException;
 import java.util.Scanner;
-import exception.SupportRejectedException;
+import server.exception.SupportRejectedException;
 
 @RequiredArgsConstructor
 public class SupportView {

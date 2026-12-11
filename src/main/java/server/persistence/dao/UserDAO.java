@@ -1,6 +1,6 @@
-package persistence.dao;
+package server.persistence.dao;
 
-import persistence.dto.UserDTO;
+import server.persistence.dto.UserDTO;
 
 import java.sql.*;
 import java.time.LocalDateTime;

@@ -1,8 +1,8 @@
-package service;
+package server.service;
 
-import persistence.dao.UserDAO;
-import persistence.dto.UserDTO;
-import util.PasswordUtil;
+import server.persistence.dao.UserDAO;
+import server.persistence.dto.UserDTO;
+import server.util.PasswordUtil;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

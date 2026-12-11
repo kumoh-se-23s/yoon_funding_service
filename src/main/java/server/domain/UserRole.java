@@ -1,4 +1,4 @@
-package domain;
+package server.domain;
 
 import lombok.Getter;
 // enum 클래스입니다~

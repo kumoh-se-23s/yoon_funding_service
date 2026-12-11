@@ -1,15 +1,15 @@
-package persistence.dao;
+package server.persistence.dao;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-import persistence.dto.ProjectDTO;
+import server.persistence.dto.ProjectDTO;
 
 import java.sql.*;
 
-import persistence.dto.RewardFundingStatusDTO;
-import persistence.dto.ProjectSupporterDTO;
+import server.persistence.dto.RewardFundingStatusDTO;
+import server.persistence.dto.ProjectSupporterDTO;
 
 public class ProjectDAO {
     // 프로젝트 한 건 조회

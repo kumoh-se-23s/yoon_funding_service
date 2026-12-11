@@ -1,11 +1,11 @@
-package service;
+package server.service;
 
-import exception.BusinessException;
-import exception.ErrorCode;
+import server.exception.BusinessException;
+import server.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
-import persistence.dto.ProjectApprovalDTO;
-import persistence.dto.ProjectDTO;
-import persistence.dto.UserDTO;
+import server.persistence.dto.ProjectApprovalDTO;
+import server.persistence.dto.ProjectDTO;
+import server.persistence.dto.UserDTO;
 
 import java.time.LocalDateTime;
 

@@ -1,19 +1,19 @@
-package service;
+package server.service;
 
-import persistence.dao.ProjectDAO;
-import persistence.dto.ProjectDTO;
+import server.persistence.dao.ProjectDAO;
+import server.persistence.dto.ProjectDTO;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import exception.DataAccessException;
+import server.exception.DataAccessException;
 
 import java.util.List;
 
-import persistence.dto.UserDTO;
-import persistence.dto.RewardFundingStatusDTO;
-import persistence.dto.ProjectSupporterDTO;
-import persistence.dto.ProjectFundingStatusDTO;
+import server.persistence.dto.UserDTO;
+import server.persistence.dto.RewardFundingStatusDTO;
+import server.persistence.dto.ProjectSupporterDTO;
+import server.persistence.dto.ProjectFundingStatusDTO;
 
 // 프로젝트 조회에 필요한 DB 연결, DAO 호출
 public class ProjectService {

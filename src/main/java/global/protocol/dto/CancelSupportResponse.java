@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -12,11 +12,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CancelSupportResponse {
-    /** 취소된 후원 ID */
     private long supportId;
-    /** 프로젝트명 */
     private String projectName = "";
-    /** 취소된 리워드명 */
     private String rewardName = "";
     /** 취소(환불) 금액 */
     private long refundAmount;

@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import java.util.ArrayList;
 import java.util.List;

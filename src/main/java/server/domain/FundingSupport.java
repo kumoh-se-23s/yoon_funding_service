@@ -1,9 +1,9 @@
-package domain;
+package server.domain;
 
-import persistence.dto.*;
+import server.persistence.dto.*;
 
 import java.time.LocalDateTime;
-import exception.SupportRejectedException;
+import server.exception.SupportRejectedException;
 
 public class FundingSupport {
 

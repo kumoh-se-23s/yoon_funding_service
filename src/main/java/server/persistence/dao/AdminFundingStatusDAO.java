@@ -1,6 +1,6 @@
-package persistence.dao;
+package server.persistence.dao;
 
-import persistence.dto.AdminFundingStatusDTO;
+import server.persistence.dto.AdminFundingStatusDTO;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;

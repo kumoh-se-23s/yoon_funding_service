@@ -1,7 +1,7 @@
-package persistence.dao;
+package server.persistence.dao;
 
-import persistence.dto.PendingProjectDTO;
-import persistence.dto.ProjectApprovalDTO;
+import server.persistence.dto.PendingProjectDTO;
+import server.persistence.dto.ProjectApprovalDTO;
 
 import java.sql.*;
 import java.util.ArrayList;

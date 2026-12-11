@@ -1,6 +1,6 @@
-package persistence.dao;
+package server.persistence.dao;
 
-import persistence.dto.ProjectImageDTO;
+import server.persistence.dto.ProjectImageDTO;
 
 import java.sql.*;
 

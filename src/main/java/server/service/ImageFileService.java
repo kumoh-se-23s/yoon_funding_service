@@ -1,7 +1,7 @@
-package service;
+package server.service;
 
-import exception.BusinessException;
-import exception.ErrorCode;
+import server.exception.BusinessException;
+import server.exception.ErrorCode;
 
 import java.io.IOException;
 import java.nio.file.Files;

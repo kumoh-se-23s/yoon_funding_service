@@ -1,20 +1,21 @@
+package server;
+
 import java.util.List;
 import java.util.Scanner;
 
 import javax.sql.DataSource;
 
-import exception.DataAccessException;
+import server.exception.DataAccessException;
 
-import persistence.PooledDataSource;
-import persistence.dao.*;
-import persistence.dto.*;
-import service.*;
+import server.persistence.PooledDataSource;
+import server.persistence.dao.*;
+import server.persistence.dto.*;
+import server.service.*;
 
-import view.*;
+import server.view.*;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.concurrent.ScheduledExecutorService;
 
 public class Main {
     // ---------------- 객체 준비 ----------------

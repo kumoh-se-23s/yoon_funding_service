@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -15,7 +15,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SupportRewardRequest {
-    /** 신청할 리워드 ID */
     private long rewardId;
     /** 배송지 (빈 문자열이면 INVALID_INPUT) */
     private String deliveryAddress = "";

@@ -1,15 +1,15 @@
-package service;
+package server.service;
 
-import exception.BusinessException;
-import exception.ErrorCode;
-import persistence.dao.ProjectApprovalDAO;
-import persistence.dao.ProjectDAO;
-import persistence.dao.ProjectImageDAO;
-import persistence.dao.RewardDAO;
-import persistence.dto.ProjectApprovalDTO;
-import persistence.dto.ProjectDTO;
-import persistence.dto.ProjectImageDTO;
-import persistence.dto.UserDTO;
+import server.exception.BusinessException;
+import server.exception.ErrorCode;
+import server.persistence.dao.ProjectApprovalDAO;
+import server.persistence.dao.ProjectDAO;
+import server.persistence.dao.ProjectImageDAO;
+import server.persistence.dao.RewardDAO;
+import server.persistence.dto.ProjectApprovalDTO;
+import server.persistence.dto.ProjectDTO;
+import server.persistence.dto.ProjectImageDTO;
+import server.persistence.dto.UserDTO;
 
 import javax.sql.DataSource;
 

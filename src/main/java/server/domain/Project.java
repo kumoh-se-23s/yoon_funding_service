@@ -1,6 +1,6 @@
-package domain;
+package server.domain;
 
-import persistence.dto.ProjectDTO;
+import server.persistence.dto.ProjectDTO;
 
 import java.time.LocalDateTime;
 import java.util.List;

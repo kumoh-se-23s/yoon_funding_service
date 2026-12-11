@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -7,7 +7,6 @@ import lombok.NoArgsConstructor;
 /**
  * 후원 내역 한 줄. MySupportListResponse 안에서만 사용한다.
  *
- * 요구사항 17번 항목: 프로젝트명, 신청한 리워드, 후원 금액, 신청일, 펀딩 상태, 리뷰 작성 여부
  * 취소와 리뷰 등록에 필요한 supportId를 함께 보낸다.
  */
 @Data
@@ -16,18 +15,18 @@ import lombok.NoArgsConstructor;
 public class SupportItem {
     /** 후원 ID (취소, 리뷰 등록 요청에 사용) */
     private long supportId;
-    /** 프로젝트 ID */
+
     private long projectId;
-    /** 프로젝트명 */
     private String projectName = "";
-    /** 신청한 리워드명 */
     private String rewardName = "";
-    /** 후원 금액 */
     private long amount;
+
     /** 신청 일시 "yyyy-MM-dd HH:mm:ss" */
     private String supportedAt = "";
+
     /** 펀딩 상태 FundingState.name() */
     private String fundingState = "";
+
     /** 리뷰 작성 여부 */
     private boolean reviewed;
     /**

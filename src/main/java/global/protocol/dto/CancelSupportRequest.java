@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -14,6 +14,5 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CancelSupportRequest {
-    /** 취소할 후원 ID (SupportItem.supportId) */
     private long supportId;
 }

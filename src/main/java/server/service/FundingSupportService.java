@@ -1,18 +1,18 @@
-package service;
+package server.service;
 
-import domain.FundingSupport;
+import server.domain.FundingSupport;
 import lombok.*;
-import persistence.dao.FundingSupportDAO;
-import persistence.dao.ProjectDAO;
-import persistence.dao.RewardDAO;
-import persistence.dao.UserDAO;
-import persistence.dto.*;
+import server.persistence.dao.FundingSupportDAO;
+import server.persistence.dao.ProjectDAO;
+import server.persistence.dao.RewardDAO;
+import server.persistence.dao.UserDAO;
+import server.persistence.dto.*;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
-import exception.SupportRejectedException;
+import server.exception.SupportRejectedException;
 
 @Getter
 @Setter

@@ -1,8 +1,8 @@
-package service;
+package server.service;
 
-import exception.DataAccessException;
-import persistence.dao.FundingResultDAO;
-import persistence.dto.ProjectDTO;
+import server.exception.DataAccessException;
+import server.persistence.dao.FundingResultDAO;
+import server.persistence.dto.ProjectDTO;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

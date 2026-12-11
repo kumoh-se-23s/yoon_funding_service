@@ -1,4 +1,4 @@
-package persistence.dto;
+package server.persistence.dto;
 
 import lombok.*;
 

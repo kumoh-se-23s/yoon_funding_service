@@ -1,17 +1,17 @@
-package view;
+package server.view;
 
-import persistence.dto.ProjectDTO;
+import server.persistence.dto.ProjectDTO;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Scanner;
 
-import persistence.dto.RewardFundingStatusDTO;
-import persistence.dto.ProjectSupporterDTO;
+import server.persistence.dto.RewardFundingStatusDTO;
+import server.persistence.dto.ProjectSupporterDTO;
 
-import domain.ApprovalStatus;
-import domain.ProgressStatus;
+import server.domain.ApprovalStatus;
+import server.domain.ProgressStatus;
 
 // 프로젝트 조회 결과 콘솔에 출력
 public class ProjectView {

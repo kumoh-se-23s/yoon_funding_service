@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;

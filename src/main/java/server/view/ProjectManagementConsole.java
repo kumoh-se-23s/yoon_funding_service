@@ -1,17 +1,16 @@
-package view;
+package server.view;
 
-import exception.BusinessException;
-import persistence.PooledDataSource;
-import persistence.dao.*;
-import persistence.dto.*;
-import service.*;
+import server.exception.BusinessException;
+import server.persistence.PooledDataSource;
+import server.persistence.dao.*;
+import server.persistence.dto.*;
+import server.service.*;
 
 import javax.sql.DataSource;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.Scanner;
 
 /**

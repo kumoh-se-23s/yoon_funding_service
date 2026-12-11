@@ -1,12 +1,12 @@
-package view;
+package server.view;
 
 import lombok.*;
-import persistence.dao.ReviewDAO;
-import persistence.dto.ReviewDTO;
-import persistence.dto.SupportDTO;
-import persistence.dto.UserDTO;
-import service.FundingSupportService;
-import service.ReviewService;
+import server.persistence.dao.ReviewDAO;
+import server.persistence.dto.ReviewDTO;
+import server.persistence.dto.SupportDTO;
+import server.persistence.dto.UserDTO;
+import server.service.FundingSupportService;
+import server.service.ReviewService;
 
 import java.math.BigDecimal;
 import java.util.List;

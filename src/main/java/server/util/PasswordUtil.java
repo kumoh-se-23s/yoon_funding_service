@@ -1,4 +1,4 @@
-package util;
+package server.util;
 
 import org.mindrot.jbcrypt.BCrypt;
 

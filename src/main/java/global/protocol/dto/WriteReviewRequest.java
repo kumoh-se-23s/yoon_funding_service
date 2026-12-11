@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -15,7 +15,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class WriteReviewRequest {
-    /** 리뷰를 쓸 후원 ID */
     private long supportId;
     /** 별점 1~5 */
     private int rating;

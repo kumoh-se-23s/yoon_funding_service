@@ -1,4 +1,4 @@
-package funding.global.protocol.dto;
+package global.protocol.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -13,16 +13,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SupportRewardResponse {
-
-    /** 수량 제한이 없는 리워드의 remainQty 값 */
-    public static final int UNLIMITED = -1;
-
-    /** 생성된 후원 ID */
     private long supportId;
-    /** 후원한 프로젝트명 */
     private String projectName = "";
-    /** 신청한 리워드명 */
     private String rewardName = "";
+
     /** 후원 금액 */
     private long amount;
     /** 신청 직후의 리워드 잔여 수량 (수량 제한이 없으면 UNLIMITED) */

@@ -1,12 +1,12 @@
-package service;
+package server.service;
 
-import exception.BusinessException;
-import exception.ErrorCode;
-import persistence.dao.ProjectDAO;
-import persistence.dto.ProjectApprovalDTO;
-import persistence.dto.ProjectDTO;
-import persistence.dto.RewardDTO;
-import persistence.dto.UserDTO;
+import server.exception.BusinessException;
+import server.exception.ErrorCode;
+import server.persistence.dao.ProjectDAO;
+import server.persistence.dto.ProjectApprovalDTO;
+import server.persistence.dto.ProjectDTO;
+import server.persistence.dto.RewardDTO;
+import server.persistence.dto.UserDTO;
 
 import java.sql.Connection;
 import java.sql.SQLException;

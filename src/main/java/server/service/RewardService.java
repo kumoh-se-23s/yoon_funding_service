@@ -1,10 +1,8 @@
-package service;
+package server.service;
 
 import lombok.RequiredArgsConstructor;
-import persistence.dao.ProjectDAO;
-import persistence.dao.RewardDAO;
-import persistence.dto.ProjectDTO;
-import persistence.dto.RewardDTO;
+import server.persistence.dao.RewardDAO;
+import server.persistence.dto.RewardDTO;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

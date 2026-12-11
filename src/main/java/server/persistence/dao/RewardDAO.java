@@ -1,6 +1,6 @@
-package persistence.dao;
+package server.persistence.dao;
 
-import persistence.dto.RewardDTO;
+import server.persistence.dto.RewardDTO;
 
 import java.sql.*;
 import java.util.ArrayList;

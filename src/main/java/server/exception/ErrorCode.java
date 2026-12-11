@@ -1,4 +1,4 @@
-package exception;
+package server.exception;
 
 /** 콘솔과 TCP 응답에서 공통으로 사용하는 업무 오류 코드. 번호는 팀 규격 확정 전까지 임시값이다. */
 public enum ErrorCode {

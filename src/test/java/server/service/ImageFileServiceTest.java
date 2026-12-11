@@ -1,6 +1,6 @@
-package service;
+package server.service;
 
-import exception.BusinessException;
+import server.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

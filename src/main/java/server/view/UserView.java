@@ -1,10 +1,10 @@
-package view;
+package server.view;
 
 import lombok.RequiredArgsConstructor;
-import persistence.dto.UserDTO;
+import server.persistence.dto.UserDTO;
 
 import java.util.Scanner;
-import domain.UserRole;
+import server.domain.UserRole;
 
 @RequiredArgsConstructor
 // 콘솔 입출력 담당 (입력 받기 + 결과 출력)
