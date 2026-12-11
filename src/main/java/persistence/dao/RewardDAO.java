@@ -191,4 +191,35 @@ public class RewardDAO {
         }
     }
 
+/** 호출부에서 프로젝트 행을 잠근 뒤 사용한다. */
+    public int updateDetails(Connection conn, RewardDTO reward) throws SQLException {
+        String sql = """
+                UPDATE reward SET title = ?, content = ?, img_blob = ?,
+                                  total_count = ?, price = ?, sold_out_status = FALSE
+                WHERE reward_id = ? AND project_id = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, reward.getTitle());
+            ps.setString(2, reward.getContent());
+            ps.setBytes(3, reward.getImgBlob());
+            ps.setInt(4, reward.getTotalCount());
+            ps.setLong(5, reward.getPrice());
+            ps.setLong(6, reward.getRewardId());
+            ps.setLong(7, reward.getProjectId());
+            return ps.executeUpdate();
+        }
+    }
+
+    /** 기존 후원 내역이 있는 리워드를 삭제하면 참조 관계가 깨지므로 삭제하지 않는다. */
+    public int deleteUnused(Connection conn, Long projectId, Long rewardId) throws SQLException {
+        String sql = """
+                DELETE FROM reward WHERE reward_id = ? AND project_id = ?
+                AND NOT EXISTS (SELECT 1 FROM support WHERE support.reward_id = reward.reward_id)
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, rewardId);
+            ps.setLong(2, projectId);
+            return ps.executeUpdate();
+        }
+    }
 }
