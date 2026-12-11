@@ -12,6 +12,10 @@ import service.*;
 
 import view.*;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.concurrent.ScheduledExecutorService;
+
 public class Main {
     // ---------------- 객체 준비 ----------------
     // 싱글톤 커넥션 풀 : 프로그램 전체에서 이 하나만 사용
@@ -45,6 +49,9 @@ public class Main {
     private static final ProjectService projectService = new ProjectService(dataSource, projectDAO);
     private static final ProjectView projectView = new ProjectView();
 
+    private static final FundingResultService fundingResultService =
+            new FundingResultService(dataSource, new FundingResultDAO());
+
     // 8번: 리워드 신청 / 10번: 동시성 제어
     private static final FundingSupportService fss =
             new FundingSupportService(
@@ -66,12 +73,16 @@ public class Main {
         //initDB();                       //  검사에 필요한 사전 데이터를 insert하는 메소드 (실행 후 주석 처리)
         // 검사할 항목 하나만 주석 해제하여 실행
 
-        // test01ViewFundingStatus();      // MAKER     - 프로젝트별 펀딩 현황 보기
+        // MAKER - 프로젝트별 펀딩 현황 및 배송 상태 조회 (5초 간격으로 성공, 실패 판정)
+//        try (ScheduledExecutorService scheduler =
+//                     fundingResultService.startAutomaticFinalization(5)) {
+//            test01ViewFundingStatus();
+//        }
         // test05UpdateProfile();          // SUPPORTER - 개인정보 수정
         // test06ViewProjects();           // SUPPORTER - 프로젝트 보기
         // test07FilterProjects();         // SUPPORTER - 프로젝트 필터링
         // test08ApplyReward();            // SUPPORTER - 리워드 신청
-         test09RegisterReview();         // SUPPORTER - 리뷰 및 별점 등록
+        // test09RegisterReview();         // SUPPORTER - 리뷰 및 별점 등록
         // test10ConcurrencyControl();     // SUPPORTER - 제공 가능 수량 동시성 제어
     }
 
@@ -122,6 +133,14 @@ public class Main {
                     fundingStatus.getProject(),
                     fundingStatus.getRewards(),
                     fundingStatus.getSupporters());
+
+            FundingResultService.DeliveryStatus deliveryStatus =
+                    fundingResultService.getDeliveryStatus(
+                            fundingStatus.getProject(),
+                            LocalDateTime.now(),
+                            Duration.ofSeconds(30));
+
+            System.out.println("배송 상태: " + deliveryStatus.getDisplayName());
 
         } catch (NumberFormatException e) {
             System.out.println("프로젝트 번호는 정수로 입력해 주세요.");
