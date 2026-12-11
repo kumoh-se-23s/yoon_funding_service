@@ -429,4 +429,43 @@ public class ProjectDAO {
 
         return project;
     }
+
+/** 수정 가능 상태 검사는 Service에서 행 잠금 후 수행한다. 일괄 UPDATE로 필드 누락을 막는다. */
+    public int updateEditable(Connection conn, ProjectDTO form) throws SQLException {
+        String sql = """
+                UPDATE project
+                SET title = ?, subtitle = ?, introduction = ?, item_info = ?, goal_amount = ?,
+                    category = ?, funding_start_at = ?, funding_end_at = ?
+                WHERE project_id = ? AND approval_status <> 'approved'
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, form.getTitle());
+            ps.setString(2, form.getSubtitle());
+            ps.setString(3, form.getIntroduction());
+            ps.setString(4, form.getItemInfo());
+            ps.setLong(5, form.getGoalAmount());
+            ps.setString(6, form.getCategory());
+            ps.setObject(7, form.getFundingStartAt());
+            ps.setObject(8, form.getFundingEndAt());
+            ps.setLong(9, form.getProjectId());
+            return ps.executeUpdate();
+        }
+    }
+
+    /** 승인 후 결제·배송 일정은 일반 프로젝트 수정과 분리한다. 최초 한 번만 등록할 수 있다. */
+    public int setScheduleAfterApproval(Connection conn, Long projectId,
+                                        LocalDateTime payment, LocalDateTime delivery)
+            throws SQLException {
+        String sql = """
+                UPDATE project SET payment_due_at = ?, delivery_start_at = ?
+                WHERE project_id = ? AND approval_status = 'approved'
+                  AND payment_due_at IS NULL AND delivery_start_at IS NULL
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, payment);
+            ps.setObject(2, delivery);
+            ps.setLong(3, projectId);
+            return ps.executeUpdate();
+        }
+    }
 }
