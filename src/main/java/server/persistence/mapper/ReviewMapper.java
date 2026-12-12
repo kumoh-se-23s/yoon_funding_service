@@ -1,7 +1,7 @@
 package server.persistence.mapper;
 
 import org.apache.ibatis.annotations.*;
-import server.persistence.dto.ProjectReviewDTO;
+import server.persistence.dto.ReviewWithNickNameDTO;
 import server.persistence.dto.ReviewDTO;
 import server.persistence.provider.ReviewSqlProvider;
 
@@ -46,5 +46,5 @@ public interface ReviewMapper {
             @Result(property = "supporterNickname", column = "supporter_nickname"),
             @Result(property = "rewardTitle", column = "reward_title")
     })
-    List<ProjectReviewDTO> findReviewsByProject(@Param("projectId") Long projectId);
+    List<ReviewWithNickNameDTO> findReviewsByProject(@Param("projectId") Long projectId);
 }

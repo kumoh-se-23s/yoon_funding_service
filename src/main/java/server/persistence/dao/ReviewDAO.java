@@ -1,7 +1,7 @@
 package server.persistence.dao;
 
 import org.apache.ibatis.session.SqlSession;
-import server.persistence.dto.ProjectReviewDTO;
+import server.persistence.dto.ReviewWithNickNameDTO;
 import server.persistence.dto.ReviewDTO;
 import server.persistence.mapper.ReviewMapper;
 
@@ -32,7 +32,7 @@ public class ReviewDAO {
 
     // 리뷰 조회
 
-    public List<ProjectReviewDTO> findReviewsByProject(SqlSession session, Long projectId) {
+    public List<ReviewWithNickNameDTO> findReviewsByProject(SqlSession session, Long projectId) {
         return mapper(session).findReviewsByProject(projectId);
     }
 

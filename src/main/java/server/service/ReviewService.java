@@ -6,7 +6,6 @@ import global.protocol.dto.GetReviewResponse;
 import global.protocol.dto.item.ReviewItem;
 import global.protocol.dto.WriteReviewRequest;
 import global.protocol.dto.WriteReviewResponse;
-import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import server.error.FundingException;
@@ -14,14 +13,13 @@ import server.persistence.dao.FundingSupportDAO;
 import server.persistence.dao.ReviewDAO;
 import server.persistence.dto.MySupportDTO;
 import server.persistence.dto.ProjectDTO;
-import server.persistence.dto.ProjectReviewDTO;
+import server.persistence.dto.ReviewWithNickNameDTO;
 import server.persistence.dto.ReviewDTO;
 import server.persistence.dto.UserDTO;
 import server.util.ServerLog;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -158,12 +156,12 @@ public class ReviewService {
             ServerLog.step("프로젝트 확인: [" + project.getProjectId() + "] " + project.getTitle() + " (" + progress + ", 본인 프로젝트)");
 
             // 3) 리뷰 목록
-            List<ProjectReviewDTO> rows = reviewDAO.findReviewsByProject(session, req.getProjectId());
+            List<ReviewWithNickNameDTO> rows = reviewDAO.findReviewsByProject(session, req.getProjectId());
             ServerLog.step("리뷰 조회: " + rows.size() + "건 (최신순)");
 
             // 4) 평균 별점
             double average = rows.stream()
-                    .map(ProjectReviewDTO::getScore)
+                    .map(ReviewWithNickNameDTO::getScore)
                     .filter(Objects::nonNull)
                     .mapToDouble(BigDecimal::doubleValue)
                     .average().orElse(0.0);
@@ -181,7 +179,7 @@ public class ReviewService {
         }
     }
 
-    private static ReviewItem toReviewItem(ProjectReviewDTO r) {
+    private static ReviewItem toReviewItem(ReviewWithNickNameDTO r) {
         return ReviewItem.builder()
                 .reviewId(r.getReviewId())
                 .supporterId(r.getSupporterId())
