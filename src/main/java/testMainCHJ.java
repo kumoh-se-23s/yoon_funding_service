@@ -157,9 +157,30 @@ public class testMainCHJ {
     // 3~8. 기능별 직접 호출
     // ==================================================================
 
+    /**
+     * 프로젝트 ID 를 먼저 받아 신청할 수 있는 프로젝트인지 확인한 뒤에 리워드를 입력받는다.
+     * 없는 프로젝트, 승인되지 않은 프로젝트, 준비 중·마감된 프로젝트, 리워드가 모두 소진된 프로젝트는
+     * 리워드를 입력받지 않고 바로 돌아간다.
+     */
     private static void supportReward() {
         long projectId = in.number("신청할 프로젝트 ID (0: 돌아가기): ");
-        if (projectId > 0) doSupportReward(projectId);
+        if (projectId <= 0) return;
+
+        // 1) 상세보기 요청으로 프로젝트 검증 (없음 / 미승인 → 서버가 오류 코드로 응답)
+        HandlerResult<ProjectDetailResponse> r =
+                detailHandler.projectDetail(loginUser, detailView.makeProjectDetail(projectId));
+        if (!r.isSuccess()) {
+            ResultView.error(r.getErrorCode());
+            return;
+        }
+        // 2) 신청 가능한 상태인지 확인 (준비 중 / 마감 / 서포터 아님 / 전부 소진)
+        ProjectDetailResponse detail = r.getBody();
+        if (!supportView.checkSupportable(detail)) return;
+
+        // 3) 리워드 표를 보여 주고 리워드 입력 → 신청
+        System.out.println("\n[" + detail.getProjectId() + "] " + detail.getTitle());
+        detailView.printRewards(detail);
+        doSupportReward(projectId);
     }
 
     private static void doSupportReward(long projectId) {

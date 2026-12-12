@@ -67,6 +67,11 @@ public class ProjectDetailClientView {
             System.out.println(res.getItemInfo());
         }
 
+        printRewards(res);
+    }
+
+    // 리워드 표 (상세보기, 리워드 신청 전 선택 화면에서 같이 사용)
+    public void printRewards(ProjectDetailResponse res) {
         System.out.println("\n[리워드]");
         TablePrinter rewards = new TablePrinter("ID", "리워드", "내용", "가격", "신청/총수량", "남은 수량", "상태")
                 .alignRight(0, 3, 4, 5);
@@ -75,9 +80,13 @@ public class ProjectDetailClientView {
                     MONEY.format(r.getPrice()) + "원",
                     r.getAppliedCount() + "/" + r.getTotalCount(),
                     r.getRemainCount(),
-                    r.isSoldOut() || r.getRemainCount() == 0 ? "소진" : "신청 가능");
+                    isSoldOut(r) ? "소진" : "신청 가능");
         }
         rewards.print();
+    }
+
+    static boolean isSoldOut(RewardItem r) {
+        return r.isSoldOut() || r.getRemainCount() == 0;
     }
 
     //다음 메뉴 선택. 서버가 보낸 availableActions 순서대로 번호를 매기고 0은 돌아가기.

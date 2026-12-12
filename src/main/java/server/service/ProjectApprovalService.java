@@ -14,7 +14,6 @@ import server.persistence.dto.UserDTO;
 import javax.sql.DataSource;
 import java.util.List;
 
-/** 관리자가 심사 신청된 프로젝트를 승인하거나 거절한다. */
 public class ProjectApprovalService {
     private final DbTransaction tx;
     private final ProjectDAO projects;

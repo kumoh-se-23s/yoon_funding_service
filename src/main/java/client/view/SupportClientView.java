@@ -2,8 +2,10 @@ package client.view;
 
 import global.protocol.dto.CancelSupportRequest;
 import global.protocol.dto.CancelSupportResponse;
+import global.protocol.dto.ProjectDetailResponse;
 import global.protocol.dto.SupportRewardRequest;
 import global.protocol.dto.SupportRewardResponse;
+import global.protocol.type.DetailAction;
 
 import java.text.DecimalFormat;
 
@@ -11,6 +13,7 @@ import java.text.DecimalFormat;
  * [클라이언트] 리워드 신청 / 취소 화면 (서포터)
  *
  * 이벤트 흐름: 프로젝트 조회 → 프로젝트 상세보기(리워드 표) → 리워드 신청
+ *            (프로젝트 ID 로 바로 신청할 때: 프로젝트 ID 입력 → 상세보기 요청으로 검증(checkSupportable) → 리워드 표 → 리워드 입력)
  *  - inputSupportReward(): 상세보기에서 보던 프로젝트 ID 를 받아, 리워드/수량/배송정보를 입력받아 요청 DTO 를 만든다.
  *  - printSupportReward(): 서버의 성공 응답을 출력한다. (실패는 ResultView.error)
  *
@@ -23,6 +26,31 @@ public class SupportClientView {
 
     public SupportClientView(ConsoleInput in) {
         this.in = in;
+    }
+
+    /**
+     * 리워드를 입력받기 전에, 상세보기 응답으로 이 프로젝트에 신청할 수 있는지 확인한다.
+     * 신청할 수 없으면 이유를 출력하고 false.
+     *  - 없는 프로젝트 / 승인되지 않은 프로젝트는 상세보기 요청 자체가 실패하므로 여기까지 오지 않는다.
+     *  - 신청 가능 여부는 서버가 보낸 availableActions(SUPPORT_REWARD)로 판단한다.
+     *    (최종 검증은 신청 요청 때 서버가 다시 한다. 그 사이 마감되거나 수량이 소진될 수 있으므로)
+     */
+    public boolean checkSupportable(ProjectDetailResponse detail) {
+        String title = "[" + detail.getProjectId() + "] " + detail.getTitle();
+        if (!detail.getAvailableActions().contains(DetailAction.SUPPORT_REWARD)) {
+            String reason = switch (detail.getProgressStatus()) {
+                case "ready" -> "아직 펀딩이 시작되지 않은(준비 중) 프로젝트입니다.";
+                case "success", "fail" -> "펀딩이 마감된 프로젝트입니다.";
+                default -> "서포터만 리워드를 신청할 수 있습니다.";   // 진행 중인데 동작이 없으면 서포터가 아님
+            };
+            System.out.println("[신청 불가] " + title + " - " + reason);
+            return false;
+        }
+        if (detail.getRewards().stream().allMatch(ProjectDetailClientView::isSoldOut)) {
+            System.out.println("[신청 불가] " + title + " - 신청 가능한 리워드가 없습니다. (모두 소진)");
+            return false;
+        }
+        return true;
     }
 
     // 리워드 신청 입력. 리워드 번호에 0을 입력하면 신청을 그만두고 null 을 돌려준다.
