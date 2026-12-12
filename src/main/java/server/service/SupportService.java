@@ -19,7 +19,7 @@ import server.exception.SupportRejectedException;
 @ToString
 @Builder
 @RequiredArgsConstructor
-public class FundingSupportService {
+public class SupportService {
     private final DataSource ds;
     private final FundingSupportDAO fsDAO;
     private final UserDAO suppoerterDAO;
