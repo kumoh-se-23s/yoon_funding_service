@@ -5,6 +5,7 @@ import java.util.Scanner;
 
 import javax.sql.DataSource;
 
+import global.protocol.type.DetailAction;
 import server.exception.DataAccessException;
 
 import server.persistence.PooledDataSource;
@@ -13,6 +14,13 @@ import server.persistence.dto.*;
 import server.service.*;
 
 import server.view.*;
+
+// 8~10번 (MyBatis 버전)에서 사용
+import client.view.*;
+import global.protocol.dto.*;
+import org.apache.ibatis.session.SqlSessionFactory;
+import server.handler.*;
+import server.persistence.MyBatisConnectionFactory;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -53,22 +61,27 @@ public class Main {
     private static final FundingResultService fundingResultService =
             new FundingResultService(dataSource, new FundingResultDAO());
 
-    // 8번: 리워드 신청 / 10번: 동시성 제어
-    private static final FundingSupportService fss =
-            new FundingSupportService(
-                    dataSource,
-                    fundingSupportDAO,
-                    userDAO,
-                    projectDAO,
-                    rewardDAO
-            );
+    // 8~10번: 리워드 신청/취소, 후원 내역, 리뷰 등록/조회, 좋아요, 프로젝트 상세보기 (MyBatis)
+    // 통신은 다른 팀원 담당이라, 여기서는 서버 Handler 를 직접 호출하고
+    // 결과를 클라이언트 화면(client.view)으로 출력해서 이벤트 흐름을 확인한다.
+    private static final SqlSessionFactory sqlSessionFactory = MyBatisConnectionFactory.getSqlSessionFactory();
+    private static final SupportService fss = new SupportService(sqlSessionFactory, fundingSupportDAO);
+    private static final ReviewService reviewService = new ReviewService(sqlSessionFactory, reviewDAO, fundingSupportDAO);
+    private static final LikeDAO likeDAO = new LikeDAO();
 
-    private static final RewardService rewardService = new RewardService(dataSource, rewardDAO);
-    private static final RewardView rewardView = new RewardView(rewardService, fss);
+    private static final SupportHandler supportHandler = new SupportHandler(fss);
+    private static final ReviewHandler reviewHandler = new ReviewHandler(reviewService);
+    private static final LikeHandler likeHandler =
+            new LikeHandler(new LikeService(sqlSessionFactory, likeDAO, fundingSupportDAO));
+    private static final ProjectDetailHandler detailHandler =
+            new ProjectDetailHandler(new ProjectDetailService(sqlSessionFactory, new ProjectDetailDAO(), likeDAO));
 
-    // 9번: 리뷰 및 별점 등록
-    private static final ReviewService reviewService = new ReviewService(dataSource, reviewDAO);
-    private static final ReviewView reviewView = new ReviewView(reviewDAO, reviewService, fss);
+    private static final ConsoleInput consoleInput = new ConsoleInput(sc);
+    private static final ProjectDetailClientView detailClientView = new ProjectDetailClientView(consoleInput);
+    private static final SupportClientView supportClientView = new SupportClientView(consoleInput);
+    private static final MySupportClientView mySupportClientView = new MySupportClientView(consoleInput);
+    private static final ReviewClientView reviewClientView = new ReviewClientView(consoleInput);
+    private static final LikeClientView likeClientView = new LikeClientView();
 
     public static void main(String[] args) {
         //initDB();                       //  검사에 필요한 사전 데이터를 insert하는 메소드 (실행 후 주석 처리)
@@ -82,9 +95,9 @@ public class Main {
         // test05UpdateProfile();          // SUPPORTER - 개인정보 수정
         // test06ViewProjects();           // SUPPORTER - 프로젝트 보기
         // test07FilterProjects();         // SUPPORTER - 프로젝트 필터링
-        // test08ApplyReward();            // SUPPORTER - 리워드 신청
-        // test09RegisterReview();         // SUPPORTER - 리뷰 및 별점 등록
-        // test10ConcurrencyControl();     // SUPPORTER - 제공 가능 수량 동시성 제어
+        // test08ApplyReward();            // 프로젝트 상세보기 → (SUPPORTER) 리워드 신청·좋아요 / (MAKER) 리뷰 조회
+        // test09RegisterReview();         // SUPPORTER - 후원 내역 조회 → 리뷰 및 별점 등록 / 리워드 취소
+        // test10ConcurrencyControl();     // SUPPORTER - 제공 가능 수량 동시성 제어 (여러 서포터 동시 신청)
     }
 
     private static void initDB() {
@@ -233,20 +246,58 @@ public class Main {
         }
     }
 
+
     private static void test08ApplyReward() {
         if (!loginFromConsole(3)) {
             return;
         }
         try {
-            SupportView supportView = new SupportView(
-                    dataSource, loginUser, sc, projectView, projectService, rewardView, rewardService, fss
-            );
-            supportView.supportView();
-            System.out.println();
-        } catch (Exception e) {
-            e.printStackTrace();
+            while (true) {
+                int projectId = consoleInput.number("\n상세보기할 프로젝트 ID (0: 종료): ");
+                if (projectId <= 0) {
+                    break;
+                }
+                projectDetailLoop(projectId);
+            }
         } finally {
             logout();
+        }
+    }
+
+    private static void projectDetailLoop(long projectId) {
+        while (true) {
+            ProjectDetailResponse detail =
+                    showResult(detailHandler.projectDetail(loginUser, detailClientView.makeProjectDetail(projectId)));
+            if (detail == null) {
+                return;
+            }
+            detailClientView.printProjectDetail(detail);
+
+            DetailAction action = detailClientView.selectAction(detail);
+            if (action == null) {
+                return;
+            }
+            switch (action) {
+                case SUPPORT_REWARD: {
+                    SupportRewardRequest req = supportClientView.inputSupportReward(projectId);
+                    if (req != null) {
+                        SupportRewardResponse res = showResult(supportHandler.supportReward(loginUser, req));
+                        if (res != null) supportClientView.printSupportReward(res);
+                    }
+                    break;
+                }
+                case TOGGLE_LIKE: {
+                    ToggleLikeResponse res =
+                            showResult(likeHandler.toggleLike(loginUser, likeClientView.makeToggleLike(projectId)));
+                    if (res != null) likeClientView.printToggleLike(res);
+                    break;
+                }
+                case GET_REVIEW: {
+                    GetReviewResponse res = showResult(reviewHandler.getReview(loginUser, new GetReviewRequest(projectId)));
+                    if (res != null) reviewClientView.printGetReview(res);
+                    break;
+                }
+            }
         }
     }
 
@@ -255,36 +306,142 @@ public class Main {
             return;
         }
         try {
-            reviewView.input(sc, loginUser);
-        } catch (Exception e) {
-            e.printStackTrace();
+            while (true) {
+                System.out.println("\n===== 마이페이지 =====");
+                System.out.println("1. 후원 내역 조회");
+                System.out.println("2. 리뷰 및 별점 등록");
+                System.out.println("3. 리워드 취소");
+                System.out.println("0. 종료");
+                int menu = consoleInput.number("선택: ", 0, 3);
+                if (menu == 0) {
+                    break;
+                }
+                if (menu == 1) {
+                    MySupportListResponse res = showResult(
+                            supportHandler.mySupportList(loginUser, mySupportClientView.inputMySupportList()));
+                    if (res != null) mySupportClientView.printMySupportList(res);
+                } else if (menu == 2) {
+                    WriteReviewRequest req = reviewClientView.inputWriteReview();
+                    if (req != null) {
+                        WriteReviewResponse res = showResult(reviewHandler.writeReview(loginUser, req));
+                        if (res != null) reviewClientView.printWriteReview(res);
+                    }
+                } else {
+                    CancelSupportRequest req = supportClientView.inputCancelSupport();
+                    if (req != null) {
+                        CancelSupportResponse res = showResult(supportHandler.cancelSupport(loginUser, req));
+                        if (res != null) supportClientView.printCancelSupport(res);
+                    }
+                }
+            }
         } finally {
             logout();
         }
     }
 
+    /**
+     * 10번: 리워드 신청 동시성 제어.
+     * 입력한 서포터들이 같은 리워드를 "동시에" 신청하게 하고, 남은 수량보다 많이 팔리지 않는지 확인한다.
+     * 끝나면 테스트로 신청한 후원을 취소해서 원래 수량으로 되돌릴 수 있다.
+     */
     private static void test10ConcurrencyControl() {
-        if (!loginFromConsole(3)) {
+        System.out.println("\n===== 리워드 신청 동시성 제어 =====");
+        long projectId = consoleInput.number("프로젝트 ID: ");
+        long rewardId = consoleInput.number("리워드 ID: ");
+        int count = consoleInput.number("1명당 신청 수량: ", 1, 100);
+        String line = consoleInput.line("동시에 신청할 서포터 ID (쉼표로 구분, 예: 5,6,9,10,11): ");
+
+        List<UserDTO> supporters = new java.util.ArrayList<>();
+        for (String token : line.split(",")) {
+            try {
+                UserDTO user = userService.findById(Long.parseLong(token.trim()));
+                if (user == null) {
+                    System.out.println("  회원 " + token.trim() + " 없음 → 제외");
+                } else {
+                    supporters.add(user);
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("  '" + token.trim() + "' 은(는) 숫자가 아님 → 제외");
+            }
+        }
+        if (supporters.isEmpty()) {
+            System.out.println("신청할 서포터가 없습니다.");
             return;
         }
-        try {
-            rewardDAO.update(dataSource.getConnection(), 0, 6, 4);
-            try {
-                SupportView supportView = new SupportView(
-                        dataSource, loginUser, sc, projectView, projectService, rewardView, rewardService, fss
-                );
-                SupportRequestDTO srDTO = supportView.input();
-                fss.support(srDTO);
-                //fss.checkCountSupporterByReward(srDTO.getRewardId());
-                System.out.println();
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        } finally {
-            logout();
+
+        printRewardStock("신청 전", supporters.get(0), projectId, rewardId);
+
+        // 모든 스레드가 준비된 뒤 한꺼번에 출발시킨다
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(supporters.size());
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<HandlerResult<SupportRewardResponse>>> futures = new java.util.ArrayList<>();
+        for (UserDTO user : supporters) {
+            SupportRewardRequest req = SupportRewardRequest.builder()
+                    .projectId(projectId).rewardId(rewardId).rewardCount(count).build();
+            futures.add(pool.submit(() -> {
+                start.await();
+                return supportHandler.supportReward(user, req);
+            }));
         }
+        start.countDown();
+
+        TablePrinter table = new TablePrinter("서포터", "결과", "후원ID", "신청 후 남은 수량 / 실패 사유").alignRight(0, 2);
+        List<Long[]> succeeded = new java.util.ArrayList<>();   // {userIndex, supportId}
+        for (int i = 0; i < supporters.size(); i++) {
+            UserDTO user = supporters.get(i);
+            try {
+                HandlerResult<SupportRewardResponse> r = futures.get(i).get();
+                if (r.isSuccess()) {
+                    succeeded.add(new Long[]{(long) i, r.getBody().getSupportId()});
+                    table.addRow(user.getUserId(), "성공", r.getBody().getSupportId(), r.getBody().getRemainQty() + "개");
+                } else {
+                    table.addRow(user.getUserId(), "실패", "-", r.getErrorCode().getMessage());
+                }
+            } catch (Exception e) {
+                table.addRow(user.getUserId(), "오류", "-", e.toString());
+            }
+        }
+        pool.shutdown();
+
+        System.out.println("\n[동시 신청 결과] 성공 " + succeeded.size() + "명 / 실패 " + (supporters.size() - succeeded.size()) + "명");
+        table.print();
+        printRewardStock("신청 후", supporters.get(0), projectId, rewardId);
+
+        if (!succeeded.isEmpty() && consoleInput.yes("테스트로 신청한 후원 " + succeeded.size() + "건을 취소해서 수량을 되돌릴까요?")) {
+            for (Long[] s : succeeded) {
+                UserDTO user = supporters.get(s[0].intValue());
+                HandlerResult<CancelSupportResponse> r = supportHandler.cancelSupport(user, new CancelSupportRequest(s[1]));
+                System.out.println("  후원 " + s[1] + " 취소: " + (r.isSuccess() ? "완료" : r.getErrorCode().getMessage()));
+            }
+            printRewardStock("되돌린 후", supporters.get(0), projectId, rewardId);
+        }
+    }
+
+    // 상세보기로 리워드의 신청/총수량을 읽어 한 줄로 보여 준다
+    private static void printRewardStock(String label, UserDTO viewer, long projectId, long rewardId) {
+        HandlerResult<ProjectDetailResponse> r = detailHandler.projectDetail(viewer, new ProjectDetailRequest(projectId));
+        if (!r.isSuccess()) {
+            System.out.println("[" + label + "] 리워드 수량 조회 실패: " + r.getErrorCode().getMessage());
+            return;
+        }
+        r.getBody().getRewards().stream()
+                .filter(x -> x.getRewardId() == rewardId)
+                .findFirst()
+                .ifPresentOrElse(
+                        x -> System.out.println("[" + label + "] 리워드 " + rewardId + " '" + x.getRewardName() + "': 신청 "
+                                + x.getAppliedCount() + "/" + x.getTotalCount() + ", 남은 수량 " + x.getRemainCount()
+                                + (x.isSoldOut() ? " (소진)" : "")),
+                        () -> System.out.println("[" + label + "] 프로젝트 " + projectId + " 에 리워드 " + rewardId + " 이(가) 없습니다."));
+    }
+
+    // Handler 결과를 출력하고, 성공이면 응답 본문을, 실패면 null 을 돌려준다
+    private static <T> T showResult(HandlerResult<T> result) {
+        if (result.isSuccess()) {
+            ResultView.success(result.getSuccessCode());
+            return result.getBody();
+        }
+        ResultView.error(result.getErrorCode());
+        return null;
     }
 
 }

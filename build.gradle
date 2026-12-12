@@ -27,6 +27,11 @@ dependencies {
     //비밀번호 bcrypt 해시
     implementation("org.mindrot:jbcrypt:0.4")
 
+    implementation 'org.mybatis:mybatis:3.5.19'
+
+    // 콘솔 표 출력에서 한글 등 문자의 화면 폭 계산 (client/view/TablePrinter)
+    implementation 'org.jline:jline:3.30.17'
+
 }
 
 test {

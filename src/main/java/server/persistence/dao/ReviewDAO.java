@@ -1,12 +1,43 @@
 package server.persistence.dao;
 
+import org.apache.ibatis.session.SqlSession;
+import server.persistence.dto.ProjectReviewDTO;
 import server.persistence.dto.ReviewDTO;
+import server.persistence.mapper.ReviewMapper;
 
 import java.sql.*;
+import java.util.List;
+
 
 public class ReviewDAO {
 
-    public Long insert(Connection conn, ReviewDTO review) throws SQLException {
+    private ReviewMapper mapper(SqlSession session) {
+        return session.getMapper(ReviewMapper.class);
+    }
+
+    // 리뷰 등록
+
+    public boolean existsBySupportId(SqlSession session, Long supportId) {
+        return mapper(session).countBySupportId(supportId) > 0;
+    }
+
+    public Long insertReview(SqlSession session, ReviewDTO review) {
+        int affected = mapper(session).insertReview(review);
+        return affected == 1 ? review.getReviewId() : null;
+    }
+
+    public ReviewDTO findReviewById(SqlSession session, Long reviewId) {
+        return mapper(session).findReviewById(reviewId);
+    }
+
+    // 리뷰 조회
+
+    public List<ProjectReviewDTO> findReviewsByProject(SqlSession session, Long projectId) {
+        return mapper(session).findReviewsByProject(projectId);
+    }
+
+    // JDBC (유지) - 다른 코드와의 호환용
+     public Long insert(Connection conn, ReviewDTO review) throws SQLException {
         String sql = "INSERT INTO review(support_id, content, score, created_at) "
                 + "VALUES(?, ?, ?, COALESCE(?, NOW()))";
 
@@ -18,64 +49,6 @@ public class ReviewDAO {
 
             pstmt.executeUpdate();
             return ProjectDAO.generatedKey(pstmt);
-        }
-    }
-
-    public boolean isSupported(
-            Connection conn,
-            Long supportUserId,
-            Long projectId
-    ) throws SQLException {
-
-        String sql = """
-        SELECT EXISTS (
-            SELECT 1
-            FROM support fs
-            JOIN reward r
-                ON fs.reward_id = r.reward_id
-            WHERE fs.user_id = ?
-              AND r.project_id = ?
-              AND fs.cancel_status = FALSE
-        )
-        """;
-
-        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setLong(1, supportUserId);
-            pstmt.setLong(2, projectId);
-
-            try (ResultSet rs = pstmt.executeQuery()) {
-                return rs.next() && rs.getBoolean(1);
-            }
-        }
-    }
-
-    public Long getSupportId(
-            Connection conn,
-            Long supportUserId,
-            Long projectId
-    ) throws SQLException {
-
-       String sql = """
-        SELECT fs.support_id
-        FROM support fs
-        JOIN reward r
-            ON fs.reward_id = r.reward_id
-        WHERE fs.user_id = ?
-          AND r.project_id = ?
-          AND fs.cancel_status = FALSE
-        LIMIT 1
-        """;
-
-        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setLong(1, supportUserId);
-            pstmt.setLong(2, projectId);
-
-            try (ResultSet rs = pstmt.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getLong("support_id");
-                }
-                return null;
-            }
         }
     }
 }

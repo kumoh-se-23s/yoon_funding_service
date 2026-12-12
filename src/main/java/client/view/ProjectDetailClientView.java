@@ -1,0 +1,136 @@
+package client.view;
+
+import global.protocol.type.DetailAction;
+import global.protocol.dto.ProjectDetailRequest;
+import global.protocol.dto.ProjectDetailResponse;
+import global.protocol.dto.item.RewardItem;
+
+import java.text.DecimalFormat;
+import java.util.List;
+
+/**
+ * [클라이언트] 프로젝트 상세보기 화면
+ *
+ * 이벤트 흐름: 프로젝트 목록 → 프로젝트 선택 → 상세보기 → 다음 메뉴 선택
+ * 다음 메뉴는 서버가 보낸 availableActions 로 만든다. (유저 유형별로 다름)
+ *  - 서포터           : 리워드 신청(진행 중일 때) / 좋아요 / 돌아가기
+ *  - 프로젝트 메이커  : 리뷰 보기(마감일 때) / 돌아가기
+ *  - 그 외            : 돌아가기
+ */
+public class ProjectDetailClientView {
+
+    private static final DecimalFormat MONEY = new DecimalFormat("#,##0");
+
+    private final ConsoleInput in;
+
+    public ProjectDetailClientView(ConsoleInput in) {
+        this.in = in;
+    }
+
+    // 목록 화면에서 고른 프로젝트로 상세보기 요청을 만든다
+    public ProjectDetailRequest makeProjectDetail(long projectId) {
+        return new ProjectDetailRequest(projectId);
+    }
+
+    // 상세 정보 + 리워드 표 출력
+    public void printProjectDetail(ProjectDetailResponse res) {
+        System.out.println("\n========== 프로젝트 상세 ==========");
+        System.out.println("[" + res.getProjectId() + "] " + res.getTitle());
+        if (!res.getSubtitle().isBlank()) {
+            System.out.println("    " + res.getSubtitle());
+        }
+        System.out.println();
+
+        TablePrinter info = new TablePrinter("항목", "내용");
+        info.addRow("메이커", res.getMakerNickname());
+        info.addRow("카테고리", category(res.getCategory()));
+        info.addRow("진행 상태", progress(res.getProgressStatus()));
+        if (res.isShowApprovalStatus()) {                       // 준비 중 + 프로젝트 메이커만
+            info.addRow("심사 상태", approval(res.getApprovalStatus()));
+        }
+        info.addRow("목표 금액", MONEY.format(res.getGoalAmount()) + "원");
+        info.addRow("모인 금액", MONEY.format(res.getCurrentAmount()) + "원 (" + res.getAchievementRate() + "%)");
+        info.addRow("후원자 수", res.getSupporterCount() + "명");
+        info.addRow("좋아요 수", res.getLikeCount() + "개");
+        if (res.isShowLike()) {                                 // 서포터만
+            info.addRow("내 좋아요", LikeClientView.likeMark(res.isLiked()));
+        }
+        info.addRow("펀딩 기간", range(res.getFundingStartAt(), res.getFundingEndAt()));
+        info.addRow("결제 예정일", dash(res.getPaymentDueAt()));
+        info.addRow("배송 시작일", dash(res.getDeliveryStartAt()));
+        info.print();
+
+        System.out.println("\n[프로젝트 소개]");
+        System.out.println(res.getIntroduction().isBlank() ? "-" : res.getIntroduction());
+        if (!res.getItemInfo().isBlank()) {
+            System.out.println("\n[선물 소개]");
+            System.out.println(res.getItemInfo());
+        }
+
+        System.out.println("\n[리워드]");
+        TablePrinter rewards = new TablePrinter("ID", "리워드", "내용", "가격", "신청/총수량", "남은 수량", "상태")
+                .alignRight(0, 3, 4, 5);
+        for (RewardItem r : res.getRewards()) {
+            rewards.addRow(r.getRewardId(), r.getRewardName(), r.getContent(),
+                    MONEY.format(r.getPrice()) + "원",
+                    r.getAppliedCount() + "/" + r.getTotalCount(),
+                    r.getRemainCount(),
+                    r.isSoldOut() || r.getRemainCount() == 0 ? "소진" : "신청 가능");
+        }
+        rewards.print();
+    }
+
+    //다음 메뉴 선택. 서버가 보낸 availableActions 순서대로 번호를 매기고 0은 돌아가기.
+    public DetailAction selectAction(ProjectDetailResponse res) {
+        List<DetailAction> actions = res.getAvailableActions();
+        System.out.println("\n---------- 메뉴 ----------");
+        for (int i = 0; i < actions.size(); i++) {
+            System.out.println((i + 1) + ". " + actions.get(i).getLabel());
+        }
+        System.out.println("0. 돌아가기");
+        int n = in.number("선택: ", 0, actions.size());
+        return n == 0 ? null : actions.get(n - 1);
+    }
+
+
+    static String progress(String s) {
+        switch (s) {
+            case "ready":   return "준비 중";
+            case "ongoing": return "진행 중";
+            case "success": return "마감(성공)";
+            case "fail":    return "마감(실패)";
+            default:        return s;
+        }
+    }
+
+    static String approval(String s) {
+        switch (s) {
+            case "awaiting":   return "심사 대기";
+            case "approved":   return "승인";
+            case "unapproved": return "반려";
+            default:           return s;
+        }
+    }
+
+    static String category(String s) {
+        switch (s) {
+            case "tech":    return "테크·가전";
+            case "fashion": return "패션·잡화";
+            case "beauty":  return "뷰티";
+            case "food":    return "푸드";
+            case "living":  return "홈·리빙";
+            case "hobby":   return "취미·문구";
+            case "pet":     return "반려동물";
+            case "culture": return "문화·레저";
+            default:        return s;
+        }
+    }
+
+    private static String range(String from, String to) {
+        return dash(from) + " ~ " + dash(to);
+    }
+
+    private static String dash(String s) {
+        return s == null || s.isBlank() ? "-" : s;
+    }
+}

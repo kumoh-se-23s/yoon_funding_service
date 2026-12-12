@@ -1,0 +1,52 @@
+package server.persistence.mapper;
+
+import org.apache.ibatis.annotations.*;
+import server.persistence.dto.ProjectDetailDTO;
+import server.persistence.dto.RewardStockDTO;
+import server.persistence.provider.ProjectDetailSqlProvider;
+
+import java.util.List;
+
+/**
+ * 프로젝트 상세보기
+ *
+ *  - SQL 문    : ProjectDetailSqlProvider
+ */
+public interface ProjectDetailMapper {
+
+    @SelectProvider(type = ProjectDetailSqlProvider.class, method = "findProjectDetail")
+    @Results(id = "projectDetailMap", value = {
+            @Result(property = "projectId", column = "project_id", id = true),
+            @Result(property = "makerId", column = "maker_id"),
+            @Result(property = "makerNickname", column = "maker_nickname"),
+            @Result(property = "title", column = "title"),
+            @Result(property = "subtitle", column = "subtitle"),
+            @Result(property = "introduction", column = "introduction"),
+            @Result(property = "itemInfo", column = "item_info"),
+            @Result(property = "goalAmount", column = "goal_amount"),
+            @Result(property = "category", column = "category"),
+            @Result(property = "fundingStartAt", column = "funding_start_at"),
+            @Result(property = "fundingEndAt", column = "funding_end_at"),
+            @Result(property = "paymentDueAt", column = "payment_due_at"),
+            @Result(property = "deliveryStartAt", column = "delivery_start_at"),
+            @Result(property = "approvalStatus", column = "approval_status"),
+            @Result(property = "progressStatus", column = "progress_status"),
+            @Result(property = "currentAmount", column = "current_amount"),
+            @Result(property = "supporterCount", column = "supporter_count"),
+            @Result(property = "likeCount", column = "like_count")
+    })
+    ProjectDetailDTO findProjectDetail(@Param("projectId") Long projectId);
+
+    @SelectProvider(type = ProjectDetailSqlProvider.class, method = "findRewardsWithStock")
+    @Results(id = "rewardStockMap", value = {
+            @Result(property = "rewardId", column = "reward_id", id = true),
+            @Result(property = "projectId", column = "project_id"),
+            @Result(property = "title", column = "title"),
+            @Result(property = "content", column = "content"),
+            @Result(property = "price", column = "price"),
+            @Result(property = "totalCount", column = "total_count"),
+            @Result(property = "soldOutStatus", column = "sold_out_status"),
+            @Result(property = "appliedCount", column = "applied_count")
+    })
+    List<RewardStockDTO> findRewardsWithStock(@Param("projectId") Long projectId);
+}

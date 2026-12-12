@@ -1,4 +1,4 @@
-package global.protocol.dto;
+package global.protocol.type;
 
 /**
  * 펀딩 상태. 네트워크로는 name() 문자열("ONGOING" 등)로 전송하고,

@@ -1,4 +1,4 @@
-package global.protocol.dto;
+package global.protocol.dto.item;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
