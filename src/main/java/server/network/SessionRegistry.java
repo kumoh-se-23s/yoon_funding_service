@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SessionRegistry {
     private final ConcurrentHashMap<Long, ClientSession> online = new ConcurrentHashMap<>();
 
-    // putIfAbsent라 여러 스레드가 동시에 와도 하나만 성공
+    // putIfAbsent임 ->여러 스레드가 동시에 와도 하나만 성공
     public boolean tryBind(long userId, ClientSession session) {
         return online.putIfAbsent(userId, session) == null;
     }

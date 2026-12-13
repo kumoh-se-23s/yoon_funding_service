@@ -37,13 +37,16 @@ public final class Protocol {
     public static final int MAX_BLOCK_COUNT = 0x0F; // 4bit라 15개까지
     public static final int MAX_SUBHEADS_LENGTH = 0xFF; // 1B라 255까지
 
-    // 데이터 길이 하나 = 4B (int) -> 이미지도 길이 그대로 담을 수 있음
-    public static final int SUBHEAD_SIZE = 4;
-    public static final int MAX_FIELDS_PER_BLOCK = MAX_SUBHEADS_LENGTH / SUBHEAD_SIZE; // 63개
-    public static final int NULL_LENGTH = -1; // 0xFFFFFFFF -> 값 없음(null)
+    // 데이터 길이(SubHead) 크기 -> 이미지(byte[])만 4B, 나머지는 3B
+    // 받는 쪽은 헤더의 Group/Code로 DTO를 정하고 그 필드 타입 보고 길이를 몇 바이트씩 읽을지 앎
+    public static final int LENGTH_SIZE = 3;
+    public static final int IMAGE_LENGTH_SIZE = 4;
+    public static final int NULL_LENGTH = 0xFFFFFF; // 3B 길이에서 값 없음(null)
+    public static final int IMAGE_NULL_LENGTH = -1; // 4B 길이에서 값 없음 (0xFFFFFFFF)
+    public static final int MAX_LENGTH = NULL_LENGTH - 1;
 
-    // 길이가 이상하게 크게 오면 메모리 터지니까 막아두기 (DB 이미지 최대가 16MB)
-    public static final int MAX_FIELD_LENGTH = 64 * 1024 * 1024;
+    // 이미지 길이가 이상하게 크게 오면 메모리 터지니까 막아두기 (DB 이미지 최대가 16MB)
+    public static final int MAX_IMAGE_LENGTH = 64 * 1024 * 1024;
     public static final int MAX_MESSAGES_PER_EXCHANGE = 100_000;
 
     public static String typeName(int type) {

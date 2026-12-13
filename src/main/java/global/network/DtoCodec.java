@@ -1,5 +1,7 @@
 package global.network;
 
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.lang.reflect.*;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
@@ -14,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 // 필드 하나 = 데이터 하나, DTO 하나 = 블록 하나
 // List 필드는 개수만 부모 블록에 넣고 원소들은 뒤에 블록으로 따로 붙임
 // 같은 구조 블록끼리 최대 15개씩 메시지 하나로 묶고, 넘치면 More Message = 1
+// 데이터 길이는 byte[](이미지) 필드만 4B, 나머지는 3B
 public final class DtoCodec {
     private DtoCodec() {}
 
@@ -27,6 +30,7 @@ public final class DtoCodec {
         }
 
         List<List<List<byte[]>>> grouped = new ArrayList<>();
+        List<int[]> groupSizes = new ArrayList<>();
         List<List<byte[]>> current = new ArrayList<>();
         Object currentKey = null;
         for (Entry e : entries) {
@@ -34,18 +38,20 @@ public final class DtoCodec {
                 grouped.add(current);
                 current = new ArrayList<>();
             }
+            if (current.isEmpty()) groupSizes.add(e.sizes);
             current.add(e.fields);
             currentKey = e.key;
         }
         if (!current.isEmpty() || grouped.isEmpty()) {
             grouped.add(current);
+            if (groupSizes.size() < grouped.size()) groupSizes.add(new int[0]);
         }
 
         List<Message> messages = new ArrayList<>(grouped.size());
         for (int i = 0; i < grouped.size(); i++) {
             boolean more = i < grouped.size() - 1;
             try {
-                messages.add(new Message(more, type, group, code, grouped.get(i)));
+                messages.add(new Message(more, type, group, code, grouped.get(i), groupSizes.get(i)));
             } catch (IllegalArgumentException ex) {
                 throw new ProtocolException("메시지를 만들 수 없습니다: " + ex.getMessage(), ex);
             }
@@ -74,7 +80,7 @@ public final class DtoCodec {
                 }
             }
         }
-        out.add(new Entry(cls, fields));
+        out.add(new Entry(cls, fields, shape.lengthSizes));
 
         for (Object[] child : children) {
             Prop p = (Prop) child[0];
@@ -85,7 +91,7 @@ public final class DtoCodec {
                     if (isScalar(p.element)) {
                         List<byte[]> one = new ArrayList<>(1);
                         one.add(encodeScalar(element, p.element));
-                        out.add(new Entry("element:" + p.element.getName(), one));
+                        out.add(new Entry("element:" + p.element.getName(), one, new int[]{lengthSize(p.element)}));
                     } else {
                         if (element == null) throw new ProtocolException("목록에 null 항목이 있습니다: " + p.name);
                         encodeObject(element, p.element, out, depth + 1);
@@ -95,24 +101,69 @@ public final class DtoCodec {
         }
     }
 
-    // 메시지 목록 -> dto (블록 순서대로 하나씩 꺼내면서 채움)
-    public static <T> T decode(List<Message> messages, Class<T> cls) throws ProtocolException {
-        Deque<List<byte[]>> blocks = new ArrayDeque<>();
-        for (Message m : messages) blocks.addAll(m.getBlocks());
-        if (blocks.isEmpty()) return null;
+    // 받은 결과 (로그용 메시지 목록 + 복원한 dto)
+    public record Received(List<Message> messages, Object body) {}
 
-        Object result = decodeObject(cls, blocks, 0);
-        if (!blocks.isEmpty()) {
-            throw new ProtocolException(cls.getSimpleName() + " 를 복원하고도 블록 " + blocks.size() + "개가 남았습니다.");
+    // 첫 헤더를 읽은 다음 호출 -> cls 기준으로 블록을 하나씩 읽으면서 dto 채움
+    // 블록 순서가 보낸 순서랑 같으니까, 다음에 올 블록이 어떤 클래스인지 알고 그 길이 크기로 SubHeads를 나눔
+    public static Received read(DataInputStream in, Message.Header first, Class<?> cls) throws IOException {
+        Reader reader = new Reader(in, first);
+        if (first.blockCount() == 0) {
+            reader.messages.add(Message.readBody(in, first, new int[0]));
+            if (first.more()) throw new ProtocolException("블록 없는 메시지 뒤에 이어지는 메시지가 있습니다.");
+            return new Received(reader.messages, null);
         }
-        return cls.cast(result);
+        Object body = decodeObject(cls, reader, 0);
+        if (!reader.current.isEmpty()) {
+            throw new ProtocolException(cls.getSimpleName() + " 를 복원하고도 블록 " + reader.current.size() + "개가 남았습니다.");
+        }
+        if (!reader.ended) {
+            throw new ProtocolException(cls.getSimpleName() + " 를 복원했는데 이어지는 메시지가 더 있습니다.");
+        }
+        return new Received(reader.messages, body);
     }
 
-    private static Object decodeObject(Class<?> cls, Deque<List<byte[]>> blocks, int depth) throws ProtocolException {
+    // 스트림에서 블록 꺼내주는 곳 (지금 메시지 블록 다 쓰면 다음 메시지 읽음)
+    private static final class Reader {
+        final DataInputStream in;
+        final Message.Header first;
+        final List<Message> messages = new ArrayList<>();
+        final Deque<List<byte[]>> current = new ArrayDeque<>();
+        Object currentKey;
+        boolean started;
+        boolean ended;
+
+        Reader(DataInputStream in, Message.Header first) {
+            this.in = in;
+            this.first = first;
+        }
+
+        List<byte[]> next(Object key, int[] sizes, String what) throws IOException {
+            if (!current.isEmpty()) {
+                if (!key.equals(currentKey)) throw new ProtocolException("한 메시지 안에 구조가 다른 블록이 있습니다: " + what);
+                return current.poll();
+            }
+            if (ended) throw new ProtocolException(what + " 블록이 부족합니다.");
+            Message.Header h = started ? Message.readHeader(in) : first;
+            if (started && (h.type() != first.type() || h.group() != first.group() || h.code() != first.code())) {
+                throw new ProtocolException("이어지는 메시지의 Type/Group/Code 가 다릅니다: " + first + " / " + h);
+            }
+            if (messages.size() >= Protocol.MAX_MESSAGES_PER_EXCHANGE) throw new ProtocolException("이어지는 메시지가 너무 많습니다.");
+            started = true;
+            Message m = Message.readBody(in, h, sizes);
+            if (m.getBlocks().isEmpty()) throw new ProtocolException("중간에 블록 없는 메시지가 있습니다.");
+            messages.add(m);
+            current.addAll(m.getBlocks());
+            currentKey = key;
+            ended = !h.more();
+            return current.poll();
+        }
+    }
+
+    private static Object decodeObject(Class<?> cls, Reader blocks, int depth) throws IOException {
         if (depth > MAX_DEPTH) throw new ProtocolException("DTO 가 너무 깊게 중첩되어 있습니다: " + cls.getName());
-        List<byte[]> block = blocks.poll();
-        if (block == null) throw new ProtocolException(cls.getSimpleName() + " 블록이 부족합니다.");
         Shape shape = shapeOf(cls);
+        List<byte[]> block = blocks.next(cls, shape.lengthSizes, cls.getSimpleName());
         if (block.size() != shape.props.size()) {
             throw new ProtocolException(cls.getSimpleName() + " 데이터 개수 불일치: 받은 " + block.size()
                     + "개, 필요 " + shape.props.size() + "개");
@@ -141,8 +192,9 @@ public final class DtoCodec {
                 List<Object> list = new ArrayList<>(Math.min(counts[i], 1024));
                 for (int k = 0; k < counts[i]; k++) {
                     if (isScalar(p.element)) {
-                        List<byte[]> one = blocks.poll();
-                        if (one == null || one.size() != 1) {
+                        List<byte[]> one = blocks.next("element:" + p.element.getName(),
+                                new int[]{lengthSize(p.element)}, p.name);
+                        if (one.size() != 1) {
                             throw new ProtocolException(p.name + " 목록 항목 블록이 올바르지 않습니다.");
                         }
                         list.add(decodeScalar(one.get(0), p.element, p.name));
@@ -236,7 +288,12 @@ public final class DtoCodec {
 
     private enum Kind { SCALAR, LIST, OBJECT }
 
-    private record Entry(Object key, List<byte[]> fields) {}
+    private record Entry(Object key, List<byte[]> fields, int[] sizes) {}
+
+    // 이미지(byte[])만 길이 4B
+    private static int lengthSize(Class<?> c) {
+        return c == byte[].class ? Protocol.IMAGE_LENGTH_SIZE : Protocol.LENGTH_SIZE;
+    }
 
     private static final class Prop {
         final String name;
@@ -289,6 +346,7 @@ public final class DtoCodec {
         final List<Prop> props;
         final Constructor<?> constructor;
         final boolean record;
+        final int[] lengthSizes;
 
         Shape(Class<?> cls) {
             this.cls = cls;
@@ -319,10 +377,17 @@ public final class DtoCodec {
             } catch (NoSuchMethodException e) {
                 throw new IllegalStateException(cls.getName() + " 는 기본 생성자(또는 레코드 생성자)가 필요합니다.", e);
             }
-            if (list.size() > Protocol.MAX_FIELDS_PER_BLOCK) {
-                throw new IllegalStateException(cls.getName() + " 필드가 너무 많습니다: " + list.size());
-            }
             this.props = List.copyOf(list);
+            this.lengthSizes = new int[props.size()];
+            int sum = 0;
+            for (int i = 0; i < props.size(); i++) {
+                Prop p = props.get(i);
+                lengthSizes[i] = p.kind == Kind.SCALAR ? lengthSize(p.raw) : Protocol.LENGTH_SIZE;
+                sum += lengthSizes[i];
+            }
+            if (sum > Protocol.MAX_SUBHEADS_LENGTH) {
+                throw new IllegalStateException(cls.getName() + " 필드가 너무 많습니다 (SubHeads " + sum + "B)");
+            }
         }
 
         Object create(Object[] values) throws ProtocolException {

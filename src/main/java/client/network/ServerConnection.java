@@ -41,25 +41,25 @@ public class ServerConnection implements Closeable {
 
         MessageIO.send(out, DtoCodec.encode(Protocol.TYPE_REQUEST, group, code, requestDto));
 
-        List<Message> response;
+        Message.Header first;
         try {
-            response = MessageIO.receive(in);
+            first = Message.readHeader(in);
         } catch (EOFException e) {
             throw new IOException("서버가 연결을 닫았습니다.", e);
         }
-        Message first = response.get(0);
 
-        if (first.getType() == Protocol.TYPE_RESULT && first.getGroup() == Protocol.GROUP_RESULT) {
-            if (first.getCode() == Protocol.CODE_FAIL) {
-                ResultBody body = DtoCodec.decode(response, ResultBody.class);
+        // 결과(0x3) 메시지면 ErrorCode, 응답(0x2)이면 요청한 DTO 기준으로 나머지 읽음
+        if (first.type() == Protocol.TYPE_RESULT && first.group() == Protocol.GROUP_RESULT) {
+            ResultBody body = (ResultBody) MessageIO.receive(in, first, ResultBody.class).body();
+            if (first.code() == Protocol.CODE_FAIL) {
                 ErrorCode error = (body == null) ? null : ErrorCode.fromCode(body.errorCode());
                 return Response.fail(event, error == null ? ErrorCode.DATABASE_ERROR : error);
             }
             return Response.ok(event, null);
         }
 
-        if (first.getType() == Protocol.TYPE_RESPONSE && first.getGroup() == group && first.getCode() == code) {
-            return Response.ok(event, DtoCodec.decode(response, responseType));
+        if (first.type() == Protocol.TYPE_RESPONSE && first.group() == group && first.code() == code) {
+            return Response.ok(event, responseType.cast(MessageIO.receive(in, first, responseType).body()));
         }
         throw new ProtocolException("요청과 맞지 않는 응답: " + first);
     }

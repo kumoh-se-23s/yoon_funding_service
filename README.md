@@ -76,12 +76,13 @@ global/network
 
 ```
 | More(4bit) Block Count(4bit) | SubHeads Length(1B) | Type(4bit) Group(4bit) | Code(1B) |   <- 고정 헤더 4B
-| 블록1 SubHeads: 데이터마다 길이 4B ... | 블록2 SubHeads ... |                             <- 4B + BlockCount × SubHeadsLength
+| 블록1 SubHeads: 데이터마다 길이 3B (이미지는 4B) ... | 블록2 SubHeads ... |                             <- 4B + BlockCount × SubHeadsLength
 | 블록1 데이터 ... | 블록2 데이터 ... |
 ```
 
 - Type : 요청 0x1, 응답 0x2, 결과 0x3 / Group, Code 는 `MessageCode` 참고
-- SubHead 는 데이터 하나의 길이 4B (int, 이미지도 그대로 담음, `0xFFFFFFFF` = null) / 한 블록에 데이터 최대 63개 / 한 메시지의 블록은 모두 같은 구조
+- SubHead 는 데이터 하나의 길이 -> 이미지(byte[])만 4B, 나머지는 3B / null 은 `0xFFFFFF` (이미지는 `0xFFFFFFFF`) / 한 메시지의 블록은 모두 같은 구조
+- 받는 쪽은 헤더 4B를 먼저 읽고 Group/Code로 DTO를 정한 다음, 그 DTO 필드 타입 보고 SubHeads를 나눠 읽음
 - DTO 하나 = 블록 하나. 목록 필드는 부모 블록에 개수를 넣고, 원소는 뒤따르는 블록으로 보냄
 - 같은 구조 블록은 한 메시지에 최대 15개, 넘거나 구조가 바뀌면 More Message = 1 로 다음 메시지에 이어서 보냄
 - 처리 성공 -> 응답(0x2) + 같은 Group/Code + 응답 DTO / 처리 실패 -> 결과(0x3) Group 0x0 Code 0x02 + ErrorCode 번호
@@ -101,7 +102,6 @@ server/handler/ProjectQueryHandler.java  프로젝트 기본조회(0x21), 펀딩
 
 client
 ├─ ClientApp.java              클라이언트 실행 (로그인 전 메뉴 -> 사용자 유형별 메뉴), 받은 사진은 downloads 폴더에 저장
-├─ ConcurrencyClient.java      혼자서 동시 신청 상황 만들어 볼 때 쓰는 테스트용 (연결 여러 개로 같은 리워드 신청)
 └─ network/ServerConnection.java   서버 연결, 요청 보내고 응답 받기, 정상 종료(shutdownOutput -> EOF -> close)
 ```
 
@@ -158,8 +158,6 @@ client/view
    - 인자 : `[서버IP] [포트]` (기본 `localhost 5000`)
    - IntelliJ : Run -> Edit Configurations -> Program arguments 에 `192.168.0.10 5000` 처럼 입력
    - 사진 보기를 하면 클라이언트 실행 위치의 `downloads/` 폴더에 저장되고 창으로 보여줌
-4. 동시 신청 : 여러 컴퓨터에서 같은 리워드를 신청하면 서버가 접속마다 스레드로 처리하고 리워드 행 잠금으로 수량 넘게 안 팔리게 막음
-   - 컴퓨터가 한 대뿐일 때는 `client/ConcurrencyClient.java` 로 같은 상황을 만들어 볼 수 있음
 
 다른 컴퓨터에서 접속할 때는 서버 컴퓨터의 Windows 방화벽에서 TCP 5000 포트를 허용해야 합니다.
 

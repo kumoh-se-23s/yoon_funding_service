@@ -41,23 +41,27 @@ public class ClientSession implements Runnable, LoginSession {
              DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
              DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()))) {
             while (true) {
-                List<Message> request;
+                Message.Header header;
                 try {
-                    request = MessageIO.receive(in);
+                    header = Message.readHeader(in);
                 } catch (EOFException e) { // 상대가 close 하면 read에서 EOF -> 정상 종료
                     reason = "정상 종료 (클라이언트가 연결을 닫음, EOF)";
                     break;
-                } catch (ProtocolException e) { // 형식 깨진 메시지 -> 실패 응답 하나 보내고 끊음
+                } catch (ProtocolException e) { // 헤더부터 형식이 깨짐 -> 실패 응답 하나 보내고 끊음
                     ServerLog.network("프로토콜 오류 : " + e.getMessage());
                     MessageIO.send(out, RequestDispatcher.fail(ErrorCode.BAD_REQUEST));
                     reason = "프로토콜 오류로 연결 종료";
                     break;
                 }
 
-                ServerLog.network("수신 <- " + summary(request));
-                List<Message> response = dispatcher.dispatch(this, request);
-                MessageIO.send(out, response);
-                ServerLog.network("송신 -> " + summary(response));
+                RequestDispatcher.Dispatched d = dispatcher.dispatch(this, header, in);
+                ServerLog.network("수신 <- " + (d.request() == null ? header.toString() : summary(d.request())));
+                MessageIO.send(out, d.response());
+                ServerLog.network("송신 -> " + summary(d.response()));
+                if (d.close()) { // 바디를 못 읽어서 다음 메시지 위치를 모름 -> 끊음
+                    reason = "읽을 수 없는 요청이라 연결 종료";
+                    break;
+                }
             }
         } catch (SocketException e) { // RST (강제 종료, 랜선 뽑힘 등) -> 비정상 종료
             reason = "비정상 종료 (" + e.getMessage() + ")";
