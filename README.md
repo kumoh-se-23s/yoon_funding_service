@@ -18,8 +18,7 @@ CrowdFunding
    │  ├─ java
    │  │  ├─ global/             클라이언트·서버 공통 코드
    │  │  ├─ server/             서버 코드
-   │  │  ├─ client/             클라이언트 코드 (CLI 화면)
-   │  │  └─ testMainCHJ.java    CHJ 담당 기능 직접 입력 테스트
+   │  │  └─ client/             클라이언트 코드 (CLI 화면)
    │  └─ resources
    │     ├─ config/             DB 연결 설정 (db.properties, mybatis-config.xml)
    │     └─ images/             프로젝트·리워드 이미지
@@ -136,7 +135,7 @@ client/view
 [client/view]  응답 DTO → 결과 출력 (목록은 표)
 ```
 
-처리 단계는 `ServerLog` 가 서버 콘솔에 남깁니다.
+처리 단계는 `ServerLog` 가 서버 콘솔에 남김
 
 ```
 [20:12:18.597][main] <요청 수신>  : 리워드 신청 (user=6, supporter) projectId=4, rewardId=6, 수량=1
@@ -144,34 +143,4 @@ client/view
 [20:12:18.610][main]   -> 리워드 행 잠금 요청: SELECT ... FOR UPDATE (rewardId=6)
 ...
 [20:12:18.640][main] <처리 성공>  : 리워드 신청 supportId=21, 금액=30000 ...
-```
-
-## 실행
-
-### 서버 / 클라이언트 (TCP)
-
-1. DB 를 켠다 (`crowdfunding-db/README.md`)
-2. 서버 실행 : `server/ServerApp.java` 의 `main()` 실행
-   - 인자 : `[포트]` (기본 5000), `--no-schedule` 을 붙이면 펀딩 자동 시작/마감을 끔
-   - 시작할 때 다른 컴퓨터에서 접속할 IP 주소를 콘솔에 출력
-3. 클라이언트 실행 : 각 컴퓨터에서 `client/ClientApp.java` 의 `main()` 실행 (한 컴퓨터에서 여러 개 띄워도 됨)
-   - 인자 : `[서버IP] [포트]` (기본 `localhost 5000`)
-   - IntelliJ : Run -> Edit Configurations -> Program arguments 에 `192.168.0.10 5000` 처럼 입력
-   - 사진 보기를 하면 클라이언트 실행 위치의 `downloads/` 폴더에 저장되고 창으로 보여줌
-
-다른 컴퓨터에서 접속할 때는 서버 컴퓨터의 Windows 방화벽에서 TCP 5000 포트를 허용해야 합니다.
-
-```powershell
-# 관리자 PowerShell (서버 컴퓨터)
-New-NetFirewallRule -DisplayName "CrowdFunding 5000" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow
-```
-
-### 콘솔 테스트
-
-- 팀 공용 테스트: `server/Main.java` 의 `main()` 에서 실행할 테스트의 주석을 풀고 실행
-- CHJ 담당 기능 테스트: `src/main/java/testMainCHJ.java` 실행 (메뉴에서 직접 입력)
-- 명령줄 빌드 (PowerShell)
-
-```powershell
-.\gradlew build
 ```
