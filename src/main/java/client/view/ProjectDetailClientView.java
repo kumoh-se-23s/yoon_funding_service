@@ -126,8 +126,30 @@ public class ProjectDetailClientView {
 
     public void showProjectImage(ProjectDetailResponse detail,
                                  Function<GetProjectImageRequest, ProjectImageResponse> request) {
-        ProjectImageResponse photo = request.apply(new GetProjectImageRequest(detail.getProjectId()));
-        if (photo != null) preview.accept("프로젝트 대표 사진 · " + detail.getTitle(), photo.imgBlob());
+        List<Long> imageIds = detail.getProjectImageIds();
+        if (imageIds.isEmpty()) {
+            ProjectImageResponse photo = request.apply(new GetProjectImageRequest(detail.getProjectId()));
+            if (photo != null) preview.accept(detail.getTitle() + " 대표 사진", photo.imgBlob());
+            return;
+        }
+
+        TablePrinter choices = new TablePrinter("번호", "사진 ID").alignRight(0, 1);
+        for (int i = 0; i < imageIds.size(); i++) {
+            choices.addRow(i + 1, imageIds.get(i));
+        }
+        choices.print();
+
+        while (true) {
+            int number = in.number("사진을 볼 번호 (0: 상세보기로 돌아가기): ", 0, imageIds.size());
+            if (number == 0) {
+                return;
+            }
+            Long imageId = imageIds.get(number - 1);
+            ProjectImageResponse photo = request.apply(new GetProjectImageRequest(detail.getProjectId(), imageId));
+            if (photo != null) {
+                preview.accept(detail.getTitle() + " 사진 " + imageId, photo.imgBlob());
+            }
+        }
     }
 
     static boolean isSoldOut(RewardItem r) {
@@ -139,7 +161,9 @@ public class ProjectDetailClientView {
         List<DetailAction> actions = res.getAvailableActions();
         System.out.println("\n---------- 메뉴 ----------");
         for (int i = 0; i < actions.size(); i++) {
-            System.out.println((i + 1) + ". " + actions.get(i).getLabel());
+            DetailAction action = actions.get(i);
+            String label = action == DetailAction.GET_PROJECT_IMAGE ? "프로젝트 사진 보기" : action.getLabel();
+            System.out.println((i + 1) + ". " + label);
         }
         System.out.println("0. 돌아가기");
         int n = in.number("선택: ", 0, actions.size());

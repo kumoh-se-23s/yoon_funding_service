@@ -291,7 +291,10 @@ public class ClientApp {
                 });
                 case GET_PROJECT_IMAGE -> detailView.showProjectImage(detail, req -> {
                     ProjectImageResponse res = call(HandlingCode.GET_PROJECT_IMAGE, req, ProjectImageResponse.class);
-                    if (res != null) saveDownload("project" + req.projectId() + "_main", res.imgBlob());
+                    if (res != null) {
+                        String suffix = req.imageId() == null ? "_main" : "_image" + req.imageId();
+                        saveDownload("project" + req.projectId() + suffix, res.imgBlob());
+                    }
                     return res;
                 });
             }

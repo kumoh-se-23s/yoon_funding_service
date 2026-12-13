@@ -8,6 +8,7 @@ import server.persistence.dto.RewardStockDTO;
 import server.persistence.provider.ProjectDetailSqlProvider;
 
 import java.util.List;
+import global.protocol.dto.ProjectDetailResponse.ProjectImageItem;
 
 /**
  * 프로젝트 상세보기
@@ -64,9 +65,31 @@ public interface ProjectDetailMapper {
     RewardDTO findRewardImage(@Param("projectId") long projectId, @Param("rewardId") long rewardId);
 
     @SelectProvider(type = ProjectDetailSqlProvider.class, method = "findProjectImage")
-    @Results({
+    @Results(id = "projectImageMap", value = {
             @Result(property = "imageId", column = "image_id", id = true),
             @Result(property = "imgBlob", column = "img_blob")
     })
     ProjectImageDTO findProjectImage(@Param("projectId") long projectId);
+
+    @Select("""
+            SELECT image_id, img_blob
+            FROM project_image
+            WHERE project_id = #{projectId} AND image_id = #{imageId}
+            """)
+    @ResultMap("projectImageMap")
+    ProjectImageDTO findProjectImageById(@Param("projectId") long projectId,
+                                         @Param("imageId") long imageId);
+
+    @Select("""
+            SELECT image_id, is_thumbnail, sort_order
+            FROM project_image
+            WHERE project_id = #{projectId}
+            ORDER BY sort_order, image_id
+            """)
+    @ConstructorArgs({
+            @Arg(column = "image_id", javaType = long.class, id = true),
+            @Arg(column = "is_thumbnail", javaType = boolean.class),
+            @Arg(column = "sort_order", javaType = int.class)
+    })
+    List<ProjectImageItem> findProjectImages(@Param("projectId") long projectId);
 }

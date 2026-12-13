@@ -83,7 +83,16 @@ public class ProjectDetailResponse {
     @Builder.Default
     private List<RewardItem> rewards = new ArrayList<>();
 
+    @Builder.Default
+    private List<ProjectImageItem> projectImages = new ArrayList<>();
+
     // 상세보기 다음에 고를 수 있는 동작
     @Builder.Default
     private List<DetailAction> availableActions = new ArrayList<>();
+
+    public List<Long> getProjectImageIds() {
+        return projectImages.stream().map(ProjectImageItem::imageId).toList();
+    }
+
+    public record ProjectImageItem(long imageId, boolean thumbnail, int sortOrder) { }
 }
