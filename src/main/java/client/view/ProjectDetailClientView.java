@@ -129,7 +129,7 @@ public class ProjectDetailClientView {
         List<Long> imageIds = detail.getProjectImageIds();
         if (imageIds.isEmpty()) {
             ProjectImageResponse photo = request.apply(new GetProjectImageRequest(detail.getProjectId()));
-            if (photo != null) preview.accept("프로젝트 대표 사진 · " + detail.getTitle(), photo.imgBlob());
+            if (photo != null) preview.accept(detail.getTitle() + " 대표 사진", photo.imgBlob());
             return;
         }
 
@@ -147,7 +147,7 @@ public class ProjectDetailClientView {
             Long imageId = imageIds.get(number - 1);
             ProjectImageResponse photo = request.apply(new GetProjectImageRequest(detail.getProjectId(), imageId));
             if (photo != null) {
-                preview.accept(detail.getTitle() + " · 사진 " + imageId, photo.imgBlob());
+                preview.accept(detail.getTitle() + " 사진 " + imageId, photo.imgBlob());
             }
         }
     }
