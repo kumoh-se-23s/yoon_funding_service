@@ -1,107 +1,211 @@
 package server.service;
 
+import global.protocol.ErrorCode;
+import global.protocol.dto.SignUpRequest;
+import server.error.FundingException;
+import server.exception.DataAccessException;
 import server.persistence.dao.UserDAO;
 import server.persistence.dto.UserDTO;
 import server.util.PasswordUtil;
+import server.util.ServerLog;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.regex.Pattern;
 
-// 커넥션은 Service에서 얻고, 트랜잭션(commit/rollback)도 Service에서 관리 → DAO에는 conn만 넘기도록 하자!!!!!!!!!!!!!!!!!!
+// 회원가입, 로그인, 개인정보 조회/수정
+// DB 오류는 DataAccessException, 중복/비번 틀림 같은 거절은 FundingException(ErrorCode)로 넘김
 public class UserService {
-    private static final int DUPLICATE_KEY = 1062; // MySQL ER_DUP_ENTRY
+    private static final int DUPLICATE_KEY = 1062; // MySQL 중복 키 에러
+
+    private static final Pattern LOGIN_ID = Pattern.compile("^[A-Za-z0-9_]{4,20}$");
+    private static final Pattern EMAIL = Pattern.compile("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$");
+    private static final Pattern CONTACT = Pattern.compile("^\\d{2,3}-\\d{3,4}-\\d{4}$");
 
     private final DataSource dataSource;
     private final UserDAO userDAO;
+    private final DbTransaction tx;
 
-    public UserService(DataSource dataSource, UserDAO userDAO) { // 의존성 주입
+    public UserService(DataSource dataSource, UserDAO userDAO) {
         this.dataSource = dataSource;
         this.userDAO = userDAO;
+        this.tx = new DbTransaction(dataSource);
     }
 
-    // 로그인 : 아이디로 회원을 찾고, 입력한 비밀번호가 저장된 bcrypt 해시와 맞는지 확인
-    // 성공하면 로그인한 회원 정보, 실패하면 null
-    public UserDTO login(String loginId, String rawPassword) {
-        try (Connection conn = dataSource.getConnection()) {   // 조회만 하므로 트랜잭션 불필요 굿굿
-            UserDTO user = userDAO.findByLoginId(conn, loginId);
+    // 입력값 검사 -> 비밀번호 bcrypt 해시 -> INSERT
+    public UserDTO signUp(SignUpRequest req) {
+        if (req == null) throw new FundingException(ErrorCode.INVALID_INPUT, "요청 없음");
 
-            // 아이디가 없거나 비밀번호가 틀림 → 어느 쪽이 틀렸는지는 알려주지 않는 게 보안상 원칙
-            if (user == null || !PasswordUtil.matches(rawPassword, user.getPassword())) {
-                return null;
-            }
+        String loginId = trim(req.getLoginId());
+        String role = trim(req.getRole());
+        String name = trim(req.getName());
+        String contact = trim(req.getContact());
+        String nickname = trim(req.getNickname());
+        String email = trim(req.getEmail());
 
-            user.setPassword(null); // 로그인 정보에는 비밀번호 해시를 들고 다니지 않음
+        requireMatch(loginId, LOGIN_ID, "아이디(영문/숫자/_ 4~20자)");
+        requirePassword(req.getPassword());
+        if (!"supporter".equals(role) && !"maker".equals(role)) {
+            throw new FundingException(ErrorCode.INVALID_INPUT, "가입 유형은 supporter 또는 maker (입력=" + role + ")");
+        }
+        requireLength(name, 1, 50, "이름");
+        requireMatch(contact, CONTACT, "연락처(예: 010-1234-5678)");
+        requireLength(nickname, 2, 50, "닉네임");
+        requireMatch(email, EMAIL, "이메일");
+        requireMaxLength(email, 255, "이메일");
+        requireMaxLength(req.getAddress(), 255, "주소");
+        requireMaxLength(req.getDetailAddress(), 255, "상세주소");
+        ServerLog.step("입력값 검사 통과 (loginId=" + loginId + ", role=" + role + ")");
+
+        UserDTO user = UserDTO.builder()
+                .loginId(loginId)
+                .password(PasswordUtil.hash(req.getPassword()))
+                .role(role)
+                .name(name)
+                .contact(contact)
+                .nickname(nickname)
+                .email(email)
+                .address(blankToNull(req.getAddress()))
+                .detailAddress(blankToNull(req.getDetailAddress()))
+                .build();
+        ServerLog.step("비밀번호 bcrypt 해시 완료");
+
+        try (Connection conn = dataSource.getConnection()) {
+            Long userId = userDAO.insert(conn, user);
+            user.setUserId(userId);
+            user.setPassword(null);
+            ServerLog.step("users INSERT 완료 (userId=" + userId + ")");
             return user;
         } catch (SQLException e) {
-            throw new RuntimeException(e);
+            throw duplicateOr(e, "회원가입 중 DB 오류가 발생했습니다.");
         }
     }
 
+    // 아이디 없거나 비번 틀리면 null (어느 쪽이 틀렸는지는 안 알려줌)
+    public UserDTO login(String loginId, String rawPassword) {
+        if (loginId == null || rawPassword == null) return null;
+
+        UserDTO user = tx.read(conn -> userDAO.findByLoginId(conn, loginId.trim()));
+        if (user == null) {
+            ServerLog.step("login_id 로 회원 조회 -> 없음");
+            return null;
+        }
+        if (!PasswordUtil.matches(rawPassword, user.getPassword())) {
+            ServerLog.step("비밀번호 해시 비교 -> 불일치");
+            return null;
+        }
+        ServerLog.step("비밀번호 해시 비교 -> 일치 (userId=" + user.getUserId() + ", " + user.getRole() + ")");
+        user.setPassword(null);
+        return user;
+    }
+
+    // 비밀번호 해시는 빼고 돌려줌
     public UserDTO findById(Long userId) {
-        try (Connection conn = dataSource.getConnection()) {
-            return userDAO.findById(conn, userId);
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
+        UserDTO user = tx.read(conn -> userDAO.findById(conn, userId));
+        if (user != null) user.setPassword(null);
+        return user;
+    }
+
+    // form에서 null인 항목은 기존 값 유지
+    // 비번 바꿀 때만 현재 비번 확인, 조회 + 수정은 트랜잭션 하나로
+    public UserDTO updateProfile(UserDTO loginUser, UserDTO form, String currentPassword, String newPassword) {
+        if (loginUser == null || loginUser.getUserId() == null) {
+            throw new FundingException(ErrorCode.LOGIN_REQUIRED, "로그인 정보 없음");
+        }
+        if (form == null) form = new UserDTO();
+
+        String nickname = blankToNull(form.getNickname());
+        String email = blankToNull(form.getEmail());
+        String contact = blankToNull(form.getContact());
+        if (nickname != null) requireLength(nickname.trim(), 2, 50, "닉네임");
+        if (email != null) {
+            requireMatch(email.trim(), EMAIL, "이메일");
+            requireMaxLength(email, 255, "이메일");
+        }
+        if (contact != null) requireMatch(contact.trim(), CONTACT, "연락처(예: 010-1234-5678)");
+        requireMaxLength(form.getAddress(), 255, "주소");
+        requireMaxLength(form.getDetailAddress(), 255, "상세주소");
+        boolean changePassword = newPassword != null && !newPassword.isBlank();
+        if (changePassword) requirePassword(newPassword);
+        final UserDTO input = form;
+
+        ServerLog.step("트랜잭션 시작: 현재 정보 조회 -> 입력 항목만 덮어쓰기 -> UPDATE");
+        UserDTO updated = tx.write(conn -> {
+            UserDTO current = userDAO.findById(conn, loginUser.getUserId());
+            if (current == null) {
+                throw new FundingException(ErrorCode.USER_NOT_FOUND, "userId=" + loginUser.getUserId());
+            }
+
+            if (changePassword) {
+                if (currentPassword == null || !PasswordUtil.matches(currentPassword, current.getPassword())) {
+                    throw new FundingException(ErrorCode.WRONG_PASSWORD, "userId=" + loginUser.getUserId());
+                }
+                current.setPassword(PasswordUtil.hash(newPassword));
+                ServerLog.step("현재 비밀번호 확인 -> 새 비밀번호 bcrypt 해시");
+            }
+
+            if (nickname != null) current.setNickname(nickname.trim());
+            if (email != null) current.setEmail(email.trim());
+            if (contact != null) current.setContact(contact.trim());
+            if (input.getAddress() != null) current.setAddress(blankToNull(input.getAddress()));
+            if (input.getDetailAddress() != null) current.setDetailAddress(blankToNull(input.getDetailAddress()));
+
+            try {
+                int rows = userDAO.updateProfile(conn, current);
+                ServerLog.step("users UPDATE " + rows + "행 -> commit");
+            } catch (SQLException e) {
+                RuntimeException rejected = duplicateOr(e, null);
+                if (rejected != null) throw rejected;
+                throw e;
+            }
+            current.setPassword(null);
+            return current;
+        });
+        return updated;
+    }
+
+    // 1062면 에러 메시지에 있는 UNIQUE 키 이름 보고 뭐가 겹쳤는지 구분
+    private RuntimeException duplicateOr(SQLException e, String dbMessage) {
+        if (e.getErrorCode() == DUPLICATE_KEY && e.getMessage() != null) {
+            String msg = e.getMessage();
+            if (msg.contains("uk_users_login_id")) return new FundingException(ErrorCode.DUPLICATE_LOGIN_ID);
+            if (msg.contains("uk_users_nickname")) return new FundingException(ErrorCode.DUPLICATE_NICKNAME);
+            if (msg.contains("uk_users_email")) return new FundingException(ErrorCode.DUPLICATE_EMAIL);
+        }
+        return dbMessage == null ? null : new DataAccessException(dbMessage, e);
+    }
+
+    private static void requirePassword(String password) {
+        if (password == null || password.length() < 8 || password.length() > 64
+                || !password.matches(".*[A-Za-z].*") || !password.matches(".*\\d.*")) {
+            throw new FundingException(ErrorCode.INVALID_INPUT, "비밀번호는 영문과 숫자를 포함해 8~64자");
         }
     }
 
-    // (MyPage) 개인정보 수정 : 로그인한 회원 "본인"의 정보만 수정
-    // loginUser   : 로그인한 회원 (어떤 회원을 수정할지는 오직 여기서 결정)
-    // form        : MyPage에서 입력한 값. null인 항목은 기존 값 유지
-    // newPassword : 새 비밀번호(평문). 바꾸지 않으면 null
-    public boolean updateProfile(UserDTO loginUser, UserDTO form, String newPassword) {
-        if (loginUser == null) {
-            System.out.println("로그인이 필요합니다.");
-            return false;
+    private static void requireMatch(String value, Pattern pattern, String label) {
+        if (value == null || !pattern.matcher(value).matches()) {
+            throw new FundingException(ErrorCode.INVALID_INPUT, label + " 형식 오류");
         }
+    }
 
-        try (Connection conn = dataSource.getConnection()) {
-            try {
-                conn.setAutoCommit(false);   // 조회 + 수정을 하나의 트랜잭션으로
-
-                // 1) DB에 있는 현재 정보 조회
-                UserDTO current = userDAO.findById(conn, loginUser.getUserId());
-                if (current == null) {
-                    conn.rollback();
-                    System.out.println("존재하지 않는 회원입니다. user_id = " + loginUser.getUserId());
-                    return false;
-                }
-
-                // 2) 입력한 항목만 덮어쓰기 (입력 안 한 항목은 기존 값 그대로)
-                if (form.getNickname() != null) current.setNickname(form.getNickname());
-                if (form.getEmail() != null) current.setEmail(form.getEmail());
-                if (form.getAddress() != null) current.setAddress(form.getAddress());
-                if (form.getDetailAddress() != null) current.setDetailAddress(form.getDetailAddress());
-
-                // current의 password는 이미 해시된 값 → 새 비밀번호가 있을 때만 해시해서 교체
-                if (newPassword != null && !newPassword.isBlank()) {
-                    current.setPassword(PasswordUtil.hash(newPassword));
-                }
-
-                // 3) 수정
-                int result = userDAO.updateProfile(conn, current);
-
-                conn.commit();
-                return result == 1;
-            } catch (SQLException e) {
-                conn.rollback();   // 먼저 rollback → 이 트랜잭션에서 바뀐 건 전부 취소
-
-                // MySQL 에러 코드 1062 = 중복 키(UNIQUE 제약조건 위반)
-                // 어떤 UNIQUE 키가 겹쳤는지는 에러 메시지에 들어 있는 키 이름으로 구분
-                if (e.getErrorCode() == DUPLICATE_KEY && e.getMessage().contains("uk_users_nickname")) {
-                    System.out.println("중복된 닉네임입니다. 업데이트 불가");
-                } else if (e.getErrorCode() == DUPLICATE_KEY && e.getMessage().contains("uk_users_email")) {
-                    System.out.println("중복된 이메일입니다. 업데이트 불가");
-                } else {
-                    System.out.println("개인정보 수정 실패 - rollback : " + e.getMessage());
-                }
-                return false;
-            } finally {
-                conn.setAutoCommit(true);
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
+    private static void requireLength(String value, int min, int max, String label) {
+        if (value == null || value.length() < min || value.length() > max) {
+            throw new FundingException(ErrorCode.INVALID_INPUT, label + " 길이 " + min + "~" + max + "자");
         }
+    }
+
+    private static void requireMaxLength(String value, int max, String label) {
+        if (value != null && value.length() > max) {
+            throw new FundingException(ErrorCode.INVALID_INPUT, label + " 최대 " + max + "자");
+        }
+    }
+
+    private static String trim(String s) {
+        return s == null ? null : s.trim();
+    }
+
+    private static String blankToNull(String s) {
+        return (s == null || s.isBlank()) ? null : s;
     }
 }

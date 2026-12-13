@@ -49,6 +49,11 @@ public final class ServerLog {
         print("<처리 실패>  : " + name + "[" + code.getCode() + " " + code.name() + "] " + nvl(reason));
     }
 
+    // 통신 로그 (접속, 종료, 주고받은 메시지 헤더)
+    public static void network(String message) {
+        print("[통신] " + nvl(message));
+    }
+
     private static synchronized void print(String body) {
         System.out.println("[" + LocalTime.now().format(TIME) + "][" + Thread.currentThread().getName() + "] " + body);
     }

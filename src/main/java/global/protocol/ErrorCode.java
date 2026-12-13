@@ -53,7 +53,28 @@ public enum ErrorCode {
     REVIEW_IN_PROGRESS(4207, "이미 심사가 진행 중입니다."),
     REWARD_REQUIRED(4208, "심사 신청 전에 리워드를 등록해 주세요."),
     APPROVAL_NOT_FOUND(4209, "심사 신청 이력을 찾을 수 없습니다."),
-    IMAGE_NOT_FOUND(4103, "등록된 사진이 없습니다.");
+    IMAGE_NOT_FOUND(4103, "등록된 사진이 없습니다."),
+
+    // 회원 (회원가입 / 로그인 / 개인정보 수정)
+    // 로그인하지 않은 연결이 로그인 전용 기능을 요청
+    LOGIN_REQUIRED(4005, "로그인이 필요합니다."),
+    // 아이디가 없거나 비밀번호 불일치 (어느 쪽이 틀렸는지는 알려주지 않음)
+    LOGIN_FAILED(4006, "아이디 또는 비밀번호가 올바르지 않습니다."),
+    // 같은 계정이 다른 연결에서 이미 로그인 중
+    ALREADY_LOGGED_IN(4007, "이미 다른 곳에서 로그인 중인 계정입니다."),
+    // 이 연결이 이미 로그인한 상태에서 회원가입/로그인 요청
+    LOGOUT_REQUIRED(4008, "이미 로그인되어 있습니다. 로그아웃 후 이용해 주세요."),
+    DUPLICATE_LOGIN_ID(4104, "이미 사용 중인 아이디입니다."),
+    DUPLICATE_NICKNAME(4105, "이미 사용 중인 닉네임입니다."),
+    DUPLICATE_EMAIL(4106, "이미 사용 중인 이메일입니다."),
+    // 비밀번호 변경 시 현재 비밀번호 확인 실패
+    WRONG_PASSWORD(4107, "현재 비밀번호가 일치하지 않습니다."),
+
+    // 통신 (프로토콜)
+    // 헤더/바디 형식이 프로토콜과 맞지 않음
+    BAD_REQUEST(4901, "요청 형식이 올바르지 않습니다."),
+    // 서버가 처리할 수 없는 요청 종류 (Group/Code)
+    UNSUPPORTED_REQUEST(4902, "지원하지 않는 요청입니다.");
 
     private final int code;
     private final String message;

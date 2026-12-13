@@ -1,7 +1,6 @@
 # 크라우드펀딩 (CrowdFunding)
 
-Java + Gradle + MySQL 로 만드는 크라우드펀딩 콘솔 프로그램입니다.
-서버와 클라이언트가 공통 프로토콜(`global`)로 요청과 응답을 주고받는 구조입니다.
+서버와 클라이언트가 공통 프로토콜(`global`)로 요청과 응답을 주고받는 구조
 
 - DB 실행 방법은 [crowdfunding-db/README.md](crowdfunding-db/README.md)를 보세요.
 
@@ -19,8 +18,7 @@ CrowdFunding
    │  ├─ java
    │  │  ├─ global/             클라이언트·서버 공통 코드
    │  │  ├─ server/             서버 코드
-   │  │  ├─ client/             클라이언트 코드 (CLI 화면)
-   │  │  └─ testMainCHJ.java    CHJ 담당 기능 직접 입력 테스트
+   │  │  └─ client/             클라이언트 코드 (CLI 화면)
    │  └─ resources
    │     ├─ config/             DB 연결 설정 (db.properties, mybatis-config.xml)
    │     └─ images/             프로젝트·리워드 이미지
@@ -60,6 +58,52 @@ server
 └─ view/                서버 쪽 콘솔 화면 (ProjectView, UserView 등)
 ```
 
+### `global/network` - TCP 통신 프로토콜 (바이너리 헤더 + 데이터)
+
+```
+global/network
+├─ Protocol.java        헤더 상수 (Type, Group, Code, 최대 블록 수 등)
+├─ Message.java         메시지 하나 = 고정 헤더 4B + SubHeads + 데이터 (bitsToByte / byteToBits, readFully)
+├─ MessageIO.java       More Message 비트가 0 이 될 때까지 이어 읽기 / 여러 메시지 보내기
+├─ MessageCode.java     HandlingCode ↔ (Group, Code) 대응표
+├─ DtoCodec.java        요청·응답 DTO ↔ 블록 변환 (필드 하나 = 데이터 하나)
+├─ Response.java        클라이언트가 받은 결과 (성공 코드 + 응답 DTO / 실패 코드)
+└─ ResultBody.java      결과-실패 메시지의 데이터 (ErrorCode 번호)
+```
+
+메시지 형식 (팀 프로토콜 포멧 문서 기준)
+
+```
+| More(4bit) Block Count(4bit) | SubHeads Length(1B) | Type(4bit) Group(4bit) | Code(1B) |   <- 고정 헤더 4B
+| 블록1 SubHeads: 데이터마다 길이 3B (이미지는 4B) ... | 블록2 SubHeads ... |                             <- 4B + BlockCount × SubHeadsLength
+| 블록1 데이터 ... | 블록2 데이터 ... |
+```
+
+- Type : 요청 0x1, 응답 0x2, 결과 0x3 / Group, Code 는 `MessageCode` 참고
+- SubHead 는 데이터 하나의 길이 -> 이미지(byte[])만 4B, 나머지는 3B / null 은 `0xFFFFFF` (이미지는 `0xFFFFFFFF`) / 한 메시지의 블록은 모두 같은 구조
+- 받는 쪽은 헤더 4B를 먼저 읽고 Group/Code로 DTO를 정한 다음, 그 DTO 필드 타입 보고 SubHeads를 나눠 읽음
+- DTO 하나 = 블록 하나. 목록 필드는 부모 블록에 개수를 넣고, 원소는 뒤따르는 블록으로 보냄
+- 같은 구조 블록은 한 메시지에 최대 15개, 넘거나 구조가 바뀌면 More Message = 1 로 다음 메시지에 이어서 보냄
+- 처리 성공 -> 응답(0x2) + 같은 Group/Code + 응답 DTO / 처리 실패 -> 결과(0x3) Group 0x0 Code 0x02 + ErrorCode 번호
+
+### `server/network`, `client/network` - 소켓
+
+```
+server
+├─ ServerApp.java              서버 실행 (핸들러 등록 + 펀딩 자동 마감 스케줄 + 소켓 서버)
+└─ network/
+   ├─ FundingServer.java       ServerSocket. 접속마다 스레드 하나 (main 스레드는 accept 만)
+   ├─ ClientSession.java       연결 하나 담당: 수신 -> 처리 -> 송신 반복, 정상/비정상 종료 처리, 로그인 정리
+   ├─ RequestDispatcher.java   (Group, Code) -> 핸들러 호출, 로그인 필요 검사, 잘못된 요청 처리
+   └─ SessionRegistry.java     접속 중인 로그인 사용자 (같은 계정 중복 로그인 방지)
+server/handler/UserHandler.java          회원가입, 로그인, 로그아웃, 개인정보 보기/수정
+server/handler/ProjectQueryHandler.java  프로젝트 기본조회(0x21), 펀딩 현황(메이커 0x3/0x24, 관리자 0x8/0x24)
+
+client
+├─ ClientApp.java              클라이언트 실행 (로그인 전 메뉴 -> 사용자 유형별 메뉴), 받은 사진은 downloads 폴더에 저장
+└─ network/ServerConnection.java   서버 연결, 요청 보내고 응답 받기, 정상 종료(shutdownOutput -> EOF -> close)
+```
+
 ### `client` - 사용자가 보는 화면
 
 ```
@@ -67,6 +111,7 @@ client/view
 ├─ ConsoleInput.java    콘솔 입력 (숫자·문자열·예/아니오)
 ├─ TablePrinter.java    목록을 표로 출력 (한글 폭은 JLine 으로 계산)
 ├─ ResultView.java      성공/실패 응답 메시지 출력
+├─ UserClientView.java  시작 메뉴, 유형별 메뉴, 회원가입·로그인·내 정보·개인정보 수정 화면
 └─ ...ClientView.java   기능별 입력·결과 화면
 ```
 
@@ -74,7 +119,10 @@ client/view
 
 ```
 [client/view]  입력 → 요청 DTO 생성
-      │   (통신 계층: 별도 담당)
+      ▼
+[client/network]  ServerConnection.request : DTO -> 메시지 -> TCP 송신
+      ▼
+[server/network]  ClientSession(접속마다 스레드) -> RequestDispatcher : 메시지 -> DTO, 로그인 검사
       ▼
 [server/handler]  유저 유형 검사(RoleGuard) → 서비스 호출 → HandlerResult
       ▼
@@ -83,10 +131,11 @@ client/view
 [server/persistence]  DAO → MyBatis 매퍼 → SQL Provider → MySQL
       ▲
       └─ 실패 시 FundingException → ErrorHandler 가 ErrorCode 로 응답
+[server/network]  HandlerResult -> 응답 메시지 (실패면 결과-실패 메시지) -> TCP 송신
 [client/view]  응답 DTO → 결과 출력 (목록은 표)
 ```
 
-처리 단계는 `ServerLog` 가 서버 콘솔에 남깁니다.
+처리 단계는 `ServerLog` 가 서버 콘솔에 남김
 
 ```
 [20:12:18.597][main] <요청 수신>  : 리워드 신청 (user=6, supporter) projectId=4, rewardId=6, 수량=1
@@ -94,14 +143,4 @@ client/view
 [20:12:18.610][main]   -> 리워드 행 잠금 요청: SELECT ... FOR UPDATE (rewardId=6)
 ...
 [20:12:18.640][main] <처리 성공>  : 리워드 신청 supportId=21, 금액=30000 ...
-```
-
-## 실행
-
-- 팀 공용 테스트: `server/Main.java` 의 `main()` 에서 실행할 테스트의 주석을 풀고 실행
-- CHJ 담당 기능 테스트: `src/main/java/testMainCHJ.java` 실행 (메뉴에서 직접 입력)
-- 명령줄 빌드 (PowerShell)
-
-```powershell
-.\gradlew build
 ```
