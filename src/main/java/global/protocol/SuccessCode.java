@@ -8,6 +8,12 @@ package global.protocol;
  */
 public enum SuccessCode {
 
+    SIGN_UP_OK(HandlingCode.SIGN_UP, 2101, "회원가입이 완료되었습니다."),
+    LOGIN_OK(HandlingCode.LOGIN, 2102, "로그인했습니다."),
+    LOGOUT_OK(HandlingCode.LOGOUT, 2103, "로그아웃했습니다."),
+    MY_INFO_OK(HandlingCode.MY_INFO, 2111, "개인정보를 조회했습니다."),
+    UPDATE_PROFILE_OK(HandlingCode.UPDATE_PROFILE, 2112, "개인정보를 수정했습니다."),
+
     SUPPORT_REWARD_OK(HandlingCode.SUPPORT_REWARD, 2301, "리워드 신청이 완료되었습니다."),
     CANCEL_SUPPORT_OK(HandlingCode.CANCEL_SUPPORT, 2302, "리워드 신청이 취소되었습니다."),
     MY_SUPPORT_LIST_OK(HandlingCode.MY_SUPPORT_LIST, 2303, "후원 내역을 조회했습니다."),
@@ -33,7 +39,10 @@ public enum SuccessCode {
     REJECT_PROJECT_OK(HandlingCode.REJECT_PROJECT, 2225, "프로젝트를 거절했습니다."),
 
     GET_REWARD_IMAGE_OK(HandlingCode.GET_REWARD_IMAGE, 2332, "리워드 사진을 조회했습니다."),
-    GET_PROJECT_IMAGE_OK(HandlingCode.GET_PROJECT_IMAGE, 2333, "프로젝트 대표 사진을 조회했습니다.");
+    GET_PROJECT_IMAGE_OK(HandlingCode.GET_PROJECT_IMAGE, 2333, "프로젝트 대표 사진을 조회했습니다."),
+    PROJECT_LIST_OK(HandlingCode.PROJECT_LIST, 2334, "프로젝트 목록을 조회했습니다."),
+    FUNDING_STATUS_OK(HandlingCode.FUNDING_STATUS, 2335, "프로젝트 펀딩 현황을 조회했습니다."),
+    ALL_FUNDING_STATUS_OK(HandlingCode.ALL_FUNDING_STATUS, 2226, "전체 프로젝트 펀딩 현황을 조회했습니다.");
 
     private final HandlingCode event;
     private final int code;
