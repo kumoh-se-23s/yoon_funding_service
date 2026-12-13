@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import server.persistence.mapper.ProjectDetailMapper;
+import global.protocol.dto.ProjectDetailResponse.ProjectImageItem;
 
 //프로젝트 상세보기 서비스 - 로그인 유저 유형에 따라 볼 수 있는 프로젝트, 보여 주는 항목, 다음 메뉴가 달라진다.
 public class ProjectDetailService {
@@ -75,6 +76,8 @@ public class ProjectDetailService {
                     .map(ProjectDetailService::toRewardItem)
                     .collect(Collectors.toList());
             ServerLog.step("리워드 조회: " + rewards.size() + "개");
+            List<ProjectImageItem> projectImages = session.getMapper(ProjectDetailMapper.class)
+                    .findProjectImages(p.getProjectId());
 
             // 5) 유형별 항목
             boolean showLike = role == UserRole.SUPPORTER;
@@ -97,7 +100,9 @@ public class ProjectDetailService {
             if (!rewards.isEmpty()) {
                 actions.add(DetailAction.GET_REWARD_IMAGE);
             }
-            actions.add(DetailAction.GET_PROJECT_IMAGE);
+            if (!projectImages.isEmpty()) {
+                actions.add(DetailAction.GET_PROJECT_IMAGE);
+            }
             ServerLog.step("다음 메뉴: " + actions);
 
             long goal = nz(p.getGoalAmount());
@@ -126,6 +131,7 @@ public class ProjectDetailService {
                     .showLike(showLike)
                     .liked(liked)
                     .rewards(rewards)
+                    .projectImages(projectImages)
                     .availableActions(actions)
                     .build();
         }
@@ -148,7 +154,8 @@ public class ProjectDetailService {
     }
 
     public ProjectImageResponse getProjectImage(UserDTO loginUser, GetProjectImageRequest req) {
-        return getProjectImage(loginUser, req == null ? 0L : req.projectId(), null);
+        return getProjectImage(loginUser, req == null ? 0L : req.projectId(),
+                req == null ? null : req.imageId());
     }
 
     public ProjectImageResponse getProjectImage(UserDTO loginUser, long projectId, Long imageId) {
