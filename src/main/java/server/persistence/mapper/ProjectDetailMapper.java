@@ -64,9 +64,18 @@ public interface ProjectDetailMapper {
     RewardDTO findRewardImage(@Param("projectId") long projectId, @Param("rewardId") long rewardId);
 
     @SelectProvider(type = ProjectDetailSqlProvider.class, method = "findProjectImage")
-    @Results({
+    @Results(id = "projectImageMap", value = {
             @Result(property = "imageId", column = "image_id", id = true),
             @Result(property = "imgBlob", column = "img_blob")
     })
     ProjectImageDTO findProjectImage(@Param("projectId") long projectId);
+
+    @Select("""
+            SELECT image_id, img_blob
+            FROM project_image
+            WHERE project_id = #{projectId} AND image_id = #{imageId}
+            """)
+    @ResultMap("projectImageMap")
+    ProjectImageDTO findProjectImageById(@Param("projectId") long projectId,
+                                         @Param("imageId") long imageId);
 }

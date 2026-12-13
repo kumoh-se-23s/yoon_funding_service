@@ -28,6 +28,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import server.persistence.mapper.ProjectDetailMapper;
 
 //프로젝트 상세보기 서비스 - 로그인 유저 유형에 따라 볼 수 있는 프로젝트, 보여 주는 항목, 다음 메뉴가 달라진다.
 public class ProjectDetailService {
@@ -147,13 +148,26 @@ public class ProjectDetailService {
     }
 
     public ProjectImageResponse getProjectImage(UserDTO loginUser, GetProjectImageRequest req) {
+        return getProjectImage(loginUser, req == null ? 0L : req.projectId(), null);
+    }
+
+    public ProjectImageResponse getProjectImage(UserDTO loginUser, long projectId, Long imageId) {
         UserRole role = requireViewer(loginUser);
-        if (req == null || req.projectId() <= 0) {
+        if (projectId <= 0 || (imageId != null && imageId <= 0)) {
             throw new FundingException(ErrorCode.INVALID_INPUT);
         }
+
         try (SqlSession session = sqlSessionFactory.openSession()) {
-            requireVisibleProject(detailDAO.findImageAccess(session, req.projectId()), role, loginUser);
-            ProjectImageDTO image = detailDAO.findProjectImage(session, req.projectId());
+            requireVisibleProject(detailDAO.findImageAccess(session, projectId), role, loginUser);
+
+            ProjectImageDTO image;
+            if (imageId == null) {
+                image = detailDAO.findProjectImage(session, projectId);
+            } else {
+                image = session.getMapper(ProjectDetailMapper.class)
+                        .findProjectImageById(projectId, imageId);
+            }
+
             return new ProjectImageResponse(requireImage(image == null ? null : image.getImgBlob()));
         }
     }
