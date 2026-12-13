@@ -15,14 +15,32 @@ import server.persistence.dto.RewardFundingStatusDTO;
 import server.persistence.dto.ProjectSupporterDTO;
 import server.persistence.dto.ProjectFundingStatusDTO;
 
+import org.apache.ibatis.exceptions.PersistenceException;
+import org.apache.ibatis.mapping.Environment;
+import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.SqlSession;
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import server.persistence.dto.ProjectListRequestDTO;
+import server.persistence.mapper.ProjectListMapper;
+
 // 프로젝트 조회에 필요한 DB 연결, DAO 호출
 public class ProjectService {
     private final DataSource dataSource;
     private final ProjectDAO projectDAO;
+    private final SqlSessionFactory projectListSessionFactory;
 
     public ProjectService(DataSource dataSource, ProjectDAO projectDAO) {
         this.dataSource = dataSource;
         this.projectDAO = projectDAO;
+
+        Environment environment =
+                new Environment("project-list", new JdbcTransactionFactory(), dataSource);
+        Configuration configuration = new Configuration(environment);
+        configuration.setMapUnderscoreToCamelCase(true);
+        configuration.addMapper(ProjectListMapper.class);
+        projectListSessionFactory = new SqlSessionFactoryBuilder().build(configuration);
     }
 
 
@@ -61,17 +79,21 @@ public class ProjectService {
         return findByFilter(category, fundingStatus, 1);
     }
 
-    // 카테고리, 진행 상태 필터와 정렬을 함께 적용
-    public List<ProjectDTO> findByFilter(
-            int category, int fundingStatus, int sort) {
+    public List<ProjectDTO> findByFilter(int category, int fundingStatus, int sort) {
+        return findByFilter(new ProjectListRequestDTO(category, fundingStatus, sort));
+    }
+
+    public List<ProjectDTO> findByFilter(ProjectListRequestDTO request) {
+        int category = request.category();
+        int fundingStatus = request.fundingStatus();
+        int sort = request.sort();
 
         String[] categories = {
                 "tech", "fashion", "beauty", "food",
                 "living", "hobby", "pet", "culture"
         };
 
-        if (category != -1
-                && (category < 1 || category > categories.length)) {
+        if (category != -1 && (category < 1 || category > categories.length)) {
             throw new IllegalArgumentException("잘못된 카테고리입니다.");
         }
 
@@ -84,10 +106,12 @@ public class ProjectService {
         }
 
         String categoryValue = category == -1 ? null : categories[category - 1];
+        String keyword = request.keyword() == null ? "" : request.keyword().strip();
 
-        try (Connection conn = dataSource.getConnection()) {
-            return projectDAO.findByFilter(conn, categoryValue, fundingStatus, sort);
-        } catch (SQLException e) {
+        try (SqlSession session = projectListSessionFactory.openSession()) {
+            return session.getMapper(ProjectListMapper.class)
+                    .findByFilter(categoryValue, fundingStatus, sort, keyword);
+        } catch (PersistenceException e) {
             throw new DataAccessException("프로젝트 목록 조회 실패", e);
         }
     }
