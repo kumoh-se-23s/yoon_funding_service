@@ -7,6 +7,18 @@ package global.protocol;
  */
 public enum HandlingCode {
 
+    // ---------------- 회원 (sign / my information) ----------------
+    // 회원가입 - 요청: SignUpRequest / 응답: SignUpResponse (비로그인)
+    SIGN_UP(101, "회원가입"),
+    // 로그인 - 요청: LoginRequest / 응답: LoginResponse (비로그인). 성공하면 서버가 연결(세션)에 사용자를 저장
+    LOGIN(102, "로그인"),
+    // 로그아웃 - 요청: LogoutRequest / 응답: ResultDTO (모든 유형)
+    LOGOUT(103, "로그아웃"),
+    // 개인정보 보기 - 요청: MyInfoRequest / 응답: MyInfoResponse (모든 유형)
+    MY_INFO(111, "개인정보 보기"),
+    // 개인정보 수정 - 요청: UpdateProfileRequest / 응답: MyInfoResponse (모든 유형)
+    UPDATE_PROFILE(112, "개인정보 수정"),
+
     //리워드 신청 - 요청: SupportRewardRequest / 응답: SupportRewardResponse (supporter)
     SUPPORT_REWARD(301, "리워드 신청"),
 

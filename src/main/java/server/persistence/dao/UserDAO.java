@@ -69,16 +69,17 @@ public class UserDAO {
     // login_id, name, role, created_at은 수정 대상이 아니므로 SET에서 제외
     public int updateProfile(Connection conn, UserDTO user) throws SQLException {
         String sql = "UPDATE users "
-                + "SET password = ?, nickname = ?, email = ?, address = ?, detail_address = ? "
+                + "SET password = ?, nickname = ?, email = ?, contact = ?, address = ?, detail_address = ? "
                 + "WHERE user_id = ?";
 
         try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, user.getPassword());
             pstmt.setString(2, user.getNickname());
             pstmt.setString(3, user.getEmail());
-            pstmt.setString(4, user.getAddress());
-            pstmt.setString(5, user.getDetailAddress());
-            pstmt.setLong(6, user.getUserId());
+            pstmt.setString(4, user.getContact());
+            pstmt.setString(5, user.getAddress());
+            pstmt.setString(6, user.getDetailAddress());
+            pstmt.setLong(7, user.getUserId());
 
             return pstmt.executeUpdate(); // 수정된 행 수 (1이면 성공)
         }

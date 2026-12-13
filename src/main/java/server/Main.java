@@ -6,6 +6,7 @@ import java.util.Scanner;
 import javax.sql.DataSource;
 
 import global.protocol.type.DetailAction;
+import server.error.FundingException;
 import server.exception.DataAccessException;
 
 import server.persistence.PooledDataSource;
@@ -114,12 +115,18 @@ public class Main {
         loginUser = null;
     }
 
+    // 로그인 중 DB 장애는 비밀번호 오류로 세지 않고, 안내 후 로그인 절차를 끝낸다 (11.27. 공통 로그인 수정 요청)
     private static boolean loginFromConsole(int maxTry) {
         for (int i = 1; i <= maxTry; i++) {
             System.out.println("=== 로그인 (" + i + "/" + maxTry + ") ===");
             String[] input = userView.inputLogin();
-            if (login(input[0], input[1])) {
-                return true;
+            try {
+                if (login(input[0], input[1])) {
+                    return true;
+                }
+            } catch (DataAccessException e) {
+                System.out.println("DB 오류로 로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+                return false;
             }
         }
         System.out.println("로그인에 " + maxTry + "번 실패하여 종료합니다.");
@@ -174,36 +181,38 @@ public class Main {
             return;
         }
 
-        // 2) 현재 정보 보여주기
-        UserDTO current = userService.findById(loginUser.getUserId());
-        userView.printUser("현재 정보", current);
+        try {
+            // 2) 현재 정보 보여주기
+            UserDTO current = userService.findById(loginUser.getUserId());
+            userView.printUser("현재 정보", current);
 
-        // 3) 바꿀 정보 입력 (Enter = 기존 값 유지)
-        UserDTO form = userView.inputProfileForm(current);
-        String newPassword = userView.inputNewPassword();
+            // 3) 바꿀 정보 입력 (Enter = 기존 값 유지)
+            UserDTO form = userView.inputProfileForm(current);
+            String newPassword = userView.inputNewPassword();
+            String currentPassword = (newPassword == null) ? null : userView.input("현재 비밀번호 (본인 확인) : ");
 
-        boolean nothingChanged = form.getNickname() == null && form.getEmail() == null
-                && form.getAddress() == null && form.getDetailAddress() == null && newPassword == null;
-        if (nothingChanged) {
-            System.out.println("변경할 내용이 없어 수정하지 않았습니다.");
-            logout();
-            return;
-        }
+            boolean nothingChanged = form.getNickname() == null && form.getEmail() == null
+                    && form.getAddress() == null && form.getDetailAddress() == null && newPassword == null;
+            if (nothingChanged) {
+                System.out.println("변경할 내용이 없어 수정하지 않았습니다.");
+                return;
+            }
 
-        // 4) 수정 실행 → 수정 대상은 loginUser로만 결정됨 (다른 사람 정보는 못 바꿈)
-        boolean success = userService.updateProfile(loginUser, form, newPassword);
-        if (success) {
+            // 4) 수정 실행 → 수정 대상은 loginUser로만 결정됨 (다른 사람 정보는 못 바꿈)
+            UserDTO updated = userService.updateProfile(loginUser, form, currentPassword, newPassword);
             System.out.println("개인정보 수정 성공");
-            userView.printUser("수정 후", userService.findById(loginUser.getUserId()));
+            userView.printUser("수정 후", updated);
             if (newPassword != null) {
                 System.out.println("비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용하세요.");
             }
-        } else {
-            // 실패 사유(중복 닉네임 등)는 Service에서 rollback 후 출력됨
-            userView.printUser("현재 정보 (변경 없음)", userService.findById(loginUser.getUserId()));
+        } catch (FundingException e) {
+            // 업무상 거절 : 닉네임/이메일 중복, 현재 비밀번호 불일치, 입력값 오류 → 서비스가 rollback 한 뒤 사유만 안내
+            System.out.println("[수정 실패] " + e.getErrorCode().getMessage());
+        } catch (DataAccessException e) {
+            System.out.println("DB 오류로 개인정보를 수정하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        } finally {
+            logout();
         }
-
-        //logout();
     }
 
     private static void test06ViewProjects() {

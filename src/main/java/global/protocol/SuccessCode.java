@@ -8,6 +8,12 @@ package global.protocol;
  */
 public enum SuccessCode {
 
+    SIGN_UP_OK(HandlingCode.SIGN_UP, 2101, "회원가입이 완료되었습니다."),
+    LOGIN_OK(HandlingCode.LOGIN, 2102, "로그인했습니다."),
+    LOGOUT_OK(HandlingCode.LOGOUT, 2103, "로그아웃했습니다."),
+    MY_INFO_OK(HandlingCode.MY_INFO, 2111, "개인정보를 조회했습니다."),
+    UPDATE_PROFILE_OK(HandlingCode.UPDATE_PROFILE, 2112, "개인정보를 수정했습니다."),
+
     SUPPORT_REWARD_OK(HandlingCode.SUPPORT_REWARD, 2301, "리워드 신청이 완료되었습니다."),
     CANCEL_SUPPORT_OK(HandlingCode.CANCEL_SUPPORT, 2302, "리워드 신청이 취소되었습니다."),
     MY_SUPPORT_LIST_OK(HandlingCode.MY_SUPPORT_LIST, 2303, "후원 내역을 조회했습니다."),
