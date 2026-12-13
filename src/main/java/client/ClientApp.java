@@ -16,6 +16,7 @@ import java.io.UncheckedIOException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.format.DateTimeParseException;
@@ -23,19 +24,11 @@ import java.util.NoSuchElementException;
 import java.util.Scanner;
 import java.util.function.Consumer;
 
-/**
- * 크라우드펀딩 클라이언트 (TCP).
- *
- * 실행 : ClientApp [서버IP] [포트]      기본 localhost 5000
- *
- * - 로그인 전 : 회원가입 / 로그인 / 종료
- * - 로그인 후 : 로그인 응답의 유형(role)에 맞는 메뉴만 보여 준다. (기능 제한)
- *               서버도 세션의 사용자 유형으로 다시 검사하므로, 메뉴에 없는 요청을 보내도 거절된다.
- * - 각 기능의 입력/출력 화면은 담당 팀원의 client.view 클래스를 그대로 쓰고,
- *   예전에 Handler 를 직접 부르던 자리를 서버 요청(ServerConnection.request)으로 바꿨다.
- */
+// 클라이언트 실행하는 곳
+// ClientApp [서버IP] [포트] -> 기본 localhost 5000, 다른 컴퓨터에서 접속할 땐 서버 컴퓨터 IP 넣으면 됨
+// 로그인 전엔 회원가입/로그인만, 로그인하면 유형(서포터/메이커/관리자)별 메뉴만 보여줌 -> 기능 제한
+// 화면은 팀원들 client.view 그대로 쓰고 Handler 직접 부르던 자리만 서버 요청(conn.request)으로 바꿈
 public class ClientApp {
-
     private static final int MAX_LOGIN_TRY = 3;
 
     private final ServerConnection conn;
@@ -47,12 +40,14 @@ public class ClientApp {
     private final MySupportClientView mySupportView = new MySupportClientView(in);
     private final ReviewClientView reviewView = new ReviewClientView(in);
     private final LikeClientView likeView = new LikeClientView();
-    // 이미지 파일 읽기는 내 컴퓨터 파일을 읽는 도구라 (DB 접근 없음) 팀원 콘솔과 같은 것을 쓴다
+    private final ProjectListClientView listView = new ProjectListClientView(in);
     private final ProjectManagementClientView projectView =
             new ProjectManagementClientView(in, ImageFileService::readImage);
 
-    /** 로그인 응답 (화면 표시와 메뉴 선택용. 실제 로그인 상태는 서버 세션에 있음) */
-    private LoginResponse loginUser;
+    // 받은 사진 저장하는 폴더 (클라이언트 실행한 위치 기준)
+    private static final Path DOWNLOAD_DIR = Path.of("downloads");
+
+    private LoginResponse loginUser; // 화면 표시용, 진짜 로그인 상태는 서버 세션에 있음
 
     public ClientApp(ServerConnection conn) {
         this.conn = conn;
@@ -76,7 +71,7 @@ public class ClientApp {
         System.out.println("프로그램을 종료합니다.");
     }
 
-    /** 메인 루프. false 를 돌려받으면 종료 */
+    // 메인 루프 -> 로그인 전/후 메뉴 반복, 예외는 여기서 한 번에 안내
     public void run() {
         while (true) {
             try {
@@ -86,7 +81,7 @@ public class ClientApp {
                 System.out.println("\n서버와의 연결이 끊어졌습니다. (" + e.getCause().getMessage() + ")");
                 return;
             } catch (NoSuchElementException e) {
-                return;   // 입력 끝 (Ctrl+D 등)
+                return;
             } catch (BusinessException e) {
                 System.out.println(e.getMessage());
             } catch (NumberFormatException | ArithmeticException e) {
@@ -98,10 +93,6 @@ public class ClientApp {
             }
         }
     }
-
-    // =====================================================================
-    // 로그인 전
-    // =====================================================================
 
     private boolean startMenu() {
         switch (userView.startMenu(conn.getAddress())) {
@@ -119,7 +110,7 @@ public class ClientApp {
         if (res != null) userView.printSignUp(res);
     }
 
-    /** 3번까지 시도. 서버 응답의 실패 사유를 그대로 보여 주고, 입력 실수가 아닌 거절은 바로 멈춘다 */
+    // 3번까지 시도, 아이디/비번 틀린 거 말고 (중복 로그인, DB 오류 같은) 거절은 바로 멈춤
     private void login() {
         for (int i = 1; i <= MAX_LOGIN_TRY; i++) {
             Response<LoginResponse> r = send(HandlingCode.LOGIN, userView.inputLogin(i, MAX_LOGIN_TRY), LoginResponse.class);
@@ -130,7 +121,6 @@ public class ClientApp {
                 return;
             }
             ResultView.error(r.getErrorCode());
-            // 아이디/비밀번호 불일치, 입력 누락만 다시 시도. (중복 로그인, 서버 DB 오류는 횟수와 상관없이 종료)
             if (r.getErrorCode() != ErrorCode.LOGIN_FAILED && r.getErrorCode() != ErrorCode.INVALID_INPUT) return;
         }
         System.out.println("로그인에 " + MAX_LOGIN_TRY + "번 실패했습니다.");
@@ -143,10 +133,7 @@ public class ClientApp {
         loginUser = null;
     }
 
-    // =====================================================================
-    // 로그인 후 : 유형별 메뉴 (기능 제한)
-    // =====================================================================
-
+    // 로그인 응답의 유형 보고 메뉴 고름 (서버도 한 번 더 검사함)
     private boolean roleMenu() throws IOException {
         switch (loginUser.getRole()) {
             case "supporter" -> supporterMenu();
@@ -162,17 +149,18 @@ public class ClientApp {
 
     private void supporterMenu() {
         switch (userView.supporterMenu(loginUser)) {
-            case 1 -> projectDetail(in.number("상세보기할 프로젝트 ID (0: 돌아가기): "));
-            case 2 -> supportReward();
-            case 3 -> cancelSupport();
-            case 4 -> mySupportList();
-            case 5 -> writeReview();
-            case 6 -> {
+            case 1 -> browseProjects();
+            case 2 -> projectDetail(in.number("상세보기할 프로젝트 ID (0: 돌아가기): "));
+            case 3 -> supportReward();
+            case 4 -> cancelSupport();
+            case 5 -> mySupportList();
+            case 6 -> writeReview();
+            case 7 -> {
                 long projectId = in.number("좋아요할 프로젝트 ID (0: 돌아가기): ");
                 if (projectId > 0) toggleLike(projectId);
             }
-            case 7 -> myInfo();
-            case 8 -> updateProfile();
+            case 8 -> myInfo();
+            case 9 -> updateProfile();
             case 0 -> logout();
         }
     }
@@ -200,13 +188,15 @@ public class ClientApp {
             case "10" -> result(HandlingCode.REPLACE_THUMBNAIL, projectView.replaceThumbnail());
             case "11" -> result(HandlingCode.REGISTER_SCHEDULE, projectView.registerSchedule());
             case "12" -> verifyThumbnail();
-            case "13" -> projectDetail(in.number("상세보기할 프로젝트 ID (0: 돌아가기): "));
-            case "14" -> {
+            case "13" -> browseProjects();
+            case "14" -> projectDetail(in.number("상세보기할 프로젝트 ID (0: 돌아가기): "));
+            case "15" -> fundingStatus();
+            case "16" -> {
                 GetReviewRequest req = reviewView.inputGetReview();
                 if (req != null) getReview(req.getProjectId());
             }
-            case "15" -> myInfo();
-            case "16" -> updateProfile();
+            case "17" -> myInfo();
+            case "18" -> updateProfile();
             case "0" -> logout();
             default -> System.out.println("번호를 다시 선택해 주세요.");
         }
@@ -220,17 +210,16 @@ public class ClientApp {
             case "2" -> result(HandlingCode.APPROVE_PROJECT, new ApproveProjectRequest(projectView.id("승인할 프로젝트 ID")));
             case "3" -> result(HandlingCode.REJECT_PROJECT,
                     new RejectProjectRequest(projectView.id("거절할 프로젝트 ID"), projectView.line("거절 사유")));
-            case "4" -> projectDetail(in.number("상세보기할 프로젝트 ID (0: 돌아가기): "));
-            case "5" -> myInfo();
-            case "6" -> updateProfile();
+            case "4" -> browseProjects();
+            case "5" -> projectDetail(in.number("상세보기할 프로젝트 ID (0: 돌아가기): "));
+            case "6" -> display(HandlingCode.ALL_FUNDING_STATUS, listView.inputAllFundingSort(),
+                    AllFundingStatusResponse.class, listView::printAllFundingStatus);
+            case "7" -> myInfo();
+            case "8" -> updateProfile();
             case "0" -> logout();
             default -> System.out.println("번호를 다시 선택해 주세요.");
         }
     }
-
-    // =====================================================================
-    // 내 정보
-    // =====================================================================
 
     private void myInfo() {
         MyInfoResponse me = call(HandlingCode.MY_INFO, new MyInfoRequest(), MyInfoResponse.class);
@@ -238,7 +227,6 @@ public class ClientApp {
     }
 
     private void updateProfile() {
-        // 현재 값을 먼저 받아서 [ ] 안에 보여 준다
         Response<MyInfoResponse> current = send(HandlingCode.MY_INFO, new MyInfoRequest(), MyInfoResponse.class);
         if (!current.isSuccess()) {
             ResultView.error(current.getErrorCode());
@@ -259,10 +247,28 @@ public class ClientApp {
         }
     }
 
-    // =====================================================================
-    // 프로젝트 상세보기 → 서버가 정해 준 메뉴 (리워드 신청, 좋아요, 리뷰 보기, 사진 보기)
-    // =====================================================================
+    // 프로젝트 기본조회 -> 목록 보고 번호 고르면 상세보기로 넘어감
+    private void browseProjects() {
+        ProjectListResponse list = call(HandlingCode.PROJECT_LIST, listView.inputListRequest(), ProjectListResponse.class);
+        if (list == null) return;
+        listView.printList(list);
+        if (list.items().isEmpty()) return;
+        projectDetail(in.number("상세보기할 프로젝트 ID (0: 돌아가기): "));
+    }
 
+    // 메이커 본인 프로젝트 펀딩 현황 -> 내 프로젝트 목록 먼저 보여주고 번호 받음
+    private void fundingStatus() {
+        FindByMakerResponse mine = call(HandlingCode.FIND_BY_MAKER, new FindByMakerRequest(), FindByMakerResponse.class);
+        if (mine == null) return;
+        projectView.showProjects(mine);
+        if (mine.items().isEmpty()) return;
+        long projectId = in.number("현황을 조회할 프로젝트 ID (0: 돌아가기): ");
+        if (projectId <= 0) return;
+        FundingStatusResponse res = call(HandlingCode.FUNDING_STATUS, new FundingStatusRequest(projectId), FundingStatusResponse.class);
+        if (res != null) listView.printFundingStatus(res);
+    }
+
+    // 상세보기 -> 서버가 알려준 메뉴만 보여줌 (리워드 신청, 좋아요, 리뷰, 사진)
     private void projectDetail(long projectId) {
         if (projectId <= 0) return;
         while (true) {
@@ -277,19 +283,22 @@ public class ClientApp {
                 case SUPPORT_REWARD -> doSupportReward(projectId);
                 case TOGGLE_LIKE -> toggleLike(projectId);
                 case GET_REVIEW -> getReview(projectId);
-                case GET_REWARD_IMAGE -> detailView.browseRewardImages(detail,
-                        req -> call(HandlingCode.GET_REWARD_IMAGE, req, RewardImageResponse.class));
-                case GET_PROJECT_IMAGE -> detailView.showProjectImage(detail,
-                        req -> call(HandlingCode.GET_PROJECT_IMAGE, req, ProjectImageResponse.class));
+                // 사진은 받자마자 내 PC에 저장하고 나서 창으로 보여줌
+                case GET_REWARD_IMAGE -> detailView.browseRewardImages(detail, req -> {
+                    RewardImageResponse res = call(HandlingCode.GET_REWARD_IMAGE, req, RewardImageResponse.class);
+                    if (res != null) saveDownload("project" + req.projectId() + "_reward" + req.rewardId(), res.imgBlob());
+                    return res;
+                });
+                case GET_PROJECT_IMAGE -> detailView.showProjectImage(detail, req -> {
+                    ProjectImageResponse res = call(HandlingCode.GET_PROJECT_IMAGE, req, ProjectImageResponse.class);
+                    if (res != null) saveDownload("project" + req.projectId() + "_main", res.imgBlob());
+                    return res;
+                });
             }
         }
     }
 
-    // =====================================================================
-    // 후원 / 리뷰 / 좋아요 (서포터)
-    // =====================================================================
-
-    /** 프로젝트를 먼저 확인해서, 신청할 수 없는 프로젝트면 리워드를 입력받지 않는다 */
+    // 신청 못 하는 프로젝트면 리워드 입력 받기 전에 막음
     private void supportReward() {
         long projectId = in.number("신청할 프로젝트 ID (0: 돌아가기): ");
         if (projectId <= 0) return;
@@ -345,10 +354,7 @@ public class ClientApp {
         if (res != null) likeView.printToggleLike(res);
     }
 
-    // =====================================================================
-    // 프로젝트 관리 (메이커) : 수정 화면은 기존 값을 먼저 받아 채운다
-    // =====================================================================
-
+    // 수정 화면은 기존 값 먼저 받아와서 채워둠
     private void editProject() {
         long projectId = projectView.projectId();
         if (projectId <= 0) {
@@ -382,7 +388,7 @@ public class ClientApp {
         result(HandlingCode.UPDATE_REWARD, new UpdateRewardRequest(projectId, rewardId, projectView.rewardForm(old.get())));
     }
 
-    /** 서버에 저장된 대표 이미지를 받아 다른 폴더에 저장하고, 업로드한 원본과 같은지 확인 */
+    // 서버에 저장된 대표 이미지 받아서 다른 폴더에 저장 -> 원본이랑 같은지 비교
     private void verifyThumbnail() throws IOException {
         Response<ThumbnailResultDTO> r = send(HandlingCode.GET_THUMBNAIL, new GetThumbnailRequest(projectView.projectId()),
                 ThumbnailResultDTO.class);
@@ -400,11 +406,26 @@ public class ClientApp {
         System.out.println("원본 일치 여부 " + ImageFileService.downloadAndVerify(saved, original, destination));
     }
 
-    // =====================================================================
-    // 요청 공통
-    // =====================================================================
+    // 받은 사진 downloads 폴더에 저장 (확장자는 파일 앞부분 보고 png/jpg 판단)
+    private void saveDownload(String name, byte[] data) {
+        if (data == null || data.length == 0) return;
+        try {
+            Files.createDirectories(DOWNLOAD_DIR);
+            Path file = DOWNLOAD_DIR.resolve(name + extension(data));
+            Files.write(file, data);
+            System.out.println("다운로드 완료 : " + file.toAbsolutePath() + " (" + String.format("%,d", data.length) + " bytes)");
+        } catch (IOException e) {
+            System.out.println("사진을 내 컴퓨터에 저장하지 못했습니다: " + e.getMessage());
+        }
+    }
 
-    /** 요청만 보내고 응답을 그대로 돌려준다 (연결이 끊기면 UncheckedIOException) */
+    private static String extension(byte[] d) {
+        if (d.length > 3 && (d[0] & 0xFF) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') return ".png";
+        if (d.length > 2 && (d[0] & 0xFF) == 0xFF && (d[1] & 0xFF) == 0xD8) return ".jpg";
+        return ".bin";
+    }
+
+    // 요청 보내고 응답 그대로 받기 (연결 끊기면 UncheckedIOException -> run()에서 한 번에 처리)
     private <T> Response<T> send(HandlingCode event, Object req, Class<T> responseType) {
         try {
             return conn.request(event, req, responseType);
@@ -413,7 +434,7 @@ public class ClientApp {
         }
     }
 
-    /** 요청 → 성공/실패 안내 출력 → 성공이면 응답 본문, 실패면 null */
+    // 요청 -> 성공/실패 안내 출력 -> 성공이면 body, 실패면 null
     private <T> T call(HandlingCode event, Object req, Class<T> responseType) {
         Response<T> r = send(event, req, responseType);
         if (r.isSuccess()) {

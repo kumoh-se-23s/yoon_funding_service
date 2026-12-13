@@ -5,13 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * [응답] 로그인 성공
- * HandlingCode: LOGIN   SuccessCode: LOGIN_OK   방향: 서버 -> 클라이언트
- *
- * role("supporter" / "maker" / "admin")은 클라이언트가 유형별 메뉴를 보여 줄 때 쓴다. (기능 제한)
- * 실제 권한 검사는 서버가 세션의 사용자로 다시 한다.
- */
+// 로그인 결과 -> 클라이언트는 role 보고 메뉴 고름
 @Data
 @Builder
 @NoArgsConstructor

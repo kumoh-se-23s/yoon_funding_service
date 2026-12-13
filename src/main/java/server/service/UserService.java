@@ -14,19 +14,11 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.regex.Pattern;
 
-/**
- * 회원 기능 : 회원가입, 로그인, 개인정보 조회/수정.
- *
- * 예외 처리 공통 규칙 (11.27. 예외처리 통일)
- *  - DB 오류          → DataAccessException (원래 SQLException 을 cause 로 같이 전달)
- *  - 예상 가능한 거절  → FundingException(global ErrorCode)  예) 입력값 오류, 닉네임/이메일 중복, 비밀번호 불일치
- *  - 안내 문구 출력은 서비스에서 하지 않는다. (Main/View 또는 통신 응답에서 한 번만 안내)
- *  - 로그인 실패(아이디/비밀번호 불일치)는 예외가 아니라 null 로 알려 준다. (기존 호출부와 같음)
- */
+// 회원가입, 로그인, 개인정보 조회/수정
+// DB 오류는 DataAccessException, 중복/비번 틀림 같은 거절은 FundingException(ErrorCode)로 넘김
 public class UserService {
-    private static final int DUPLICATE_KEY = 1062; // MySQL ER_DUP_ENTRY
+    private static final int DUPLICATE_KEY = 1062; // MySQL 중복 키 에러
 
-    // 입력값 형식
     private static final Pattern LOGIN_ID = Pattern.compile("^[A-Za-z0-9_]{4,20}$");
     private static final Pattern EMAIL = Pattern.compile("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$");
     private static final Pattern CONTACT = Pattern.compile("^\\d{2,3}-\\d{3,4}-\\d{4}$");
@@ -35,15 +27,13 @@ public class UserService {
     private final UserDAO userDAO;
     private final DbTransaction tx;
 
-    public UserService(DataSource dataSource, UserDAO userDAO) { // 의존성 주입
+    public UserService(DataSource dataSource, UserDAO userDAO) {
         this.dataSource = dataSource;
         this.userDAO = userDAO;
         this.tx = new DbTransaction(dataSource);
     }
 
-    // =====================================================================
-    // 회원가입 : 입력값 검사 → 비밀번호 해시 → INSERT (아이디/닉네임/이메일 중복은 UNIQUE 키로 판정)
-    // =====================================================================
+    // 입력값 검사 -> 비밀번호 bcrypt 해시 -> INSERT
     public UserDTO signUp(SignUpRequest req) {
         if (req == null) throw new FundingException(ErrorCode.INVALID_INPUT, "요청 없음");
 
@@ -84,7 +74,7 @@ public class UserService {
         try (Connection conn = dataSource.getConnection()) {
             Long userId = userDAO.insert(conn, user);
             user.setUserId(userId);
-            user.setPassword(null);   // 돌려줄 때는 해시를 빼고
+            user.setPassword(null);
             ServerLog.step("users INSERT 완료 (userId=" + userId + ")");
             return user;
         } catch (SQLException e) {
@@ -92,43 +82,33 @@ public class UserService {
         }
     }
 
-    // =====================================================================
-    // 로그인 : 아이디로 회원을 찾고, 입력한 비밀번호가 저장된 bcrypt 해시와 맞는지 확인
-    //   성공 → 로그인한 회원 정보 (비밀번호 해시는 null 로 비움)
-    //   아이디 없음 / 비밀번호 불일치 → null (어느 쪽이 틀렸는지는 알려주지 않는 게 보안상 원칙)
-    //   DB 오류 → DataAccessException (비밀번호 오류로 취급하지 않음)
-    // =====================================================================
+    // 아이디 없거나 비번 틀리면 null (어느 쪽이 틀렸는지는 안 알려줌)
     public UserDTO login(String loginId, String rawPassword) {
         if (loginId == null || rawPassword == null) return null;
 
         UserDTO user = tx.read(conn -> userDAO.findByLoginId(conn, loginId.trim()));
         if (user == null) {
-            ServerLog.step("login_id 로 회원 조회 → 없음");
+            ServerLog.step("login_id 로 회원 조회 -> 없음");
             return null;
         }
         if (!PasswordUtil.matches(rawPassword, user.getPassword())) {
-            ServerLog.step("비밀번호 해시 비교 → 불일치");
+            ServerLog.step("비밀번호 해시 비교 -> 불일치");
             return null;
         }
-        ServerLog.step("비밀번호 해시 비교 → 일치 (userId=" + user.getUserId() + ", " + user.getRole() + ")");
-        user.setPassword(null); // 로그인 정보에는 비밀번호 해시를 들고 다니지 않음
+        ServerLog.step("비밀번호 해시 비교 -> 일치 (userId=" + user.getUserId() + ", " + user.getRole() + ")");
+        user.setPassword(null);
         return user;
     }
 
+    // 비밀번호 해시는 빼고 돌려줌
     public UserDTO findById(Long userId) {
         UserDTO user = tx.read(conn -> userDAO.findById(conn, userId));
         if (user != null) user.setPassword(null);
         return user;
     }
 
-    // =====================================================================
-    // (MyPage) 개인정보 수정 : 로그인한 회원 "본인"의 정보만 수정
-    //   loginUser       : 로그인한 회원 (어떤 회원을 수정할지는 오직 여기서 결정)
-    //   form            : 입력한 값. null 인 항목은 기존 값 유지 (nickname, email, contact, address, detailAddress)
-    //   currentPassword : 비밀번호를 바꿀 때 본인 확인용 현재 비밀번호
-    //   newPassword     : 새 비밀번호(평문). 바꾸지 않으면 null
-    //   반환             : 수정된 회원 정보 (비밀번호 해시 제외)
-    // =====================================================================
+    // form에서 null인 항목은 기존 값 유지
+    // 비번 바꿀 때만 현재 비번 확인, 조회 + 수정은 트랜잭션 하나로
     public UserDTO updateProfile(UserDTO loginUser, UserDTO form, String currentPassword, String newPassword) {
         if (loginUser == null || loginUser.getUserId() == null) {
             throw new FundingException(ErrorCode.LOGIN_REQUIRED, "로그인 정보 없음");
@@ -150,34 +130,30 @@ public class UserService {
         if (changePassword) requirePassword(newPassword);
         final UserDTO input = form;
 
-        ServerLog.step("트랜잭션 시작: 현재 정보 조회 → 입력 항목만 덮어쓰기 → UPDATE");
+        ServerLog.step("트랜잭션 시작: 현재 정보 조회 -> 입력 항목만 덮어쓰기 -> UPDATE");
         UserDTO updated = tx.write(conn -> {
-            // 1) DB에 있는 현재 정보 조회
             UserDTO current = userDAO.findById(conn, loginUser.getUserId());
             if (current == null) {
                 throw new FundingException(ErrorCode.USER_NOT_FOUND, "userId=" + loginUser.getUserId());
             }
 
-            // 2) 비밀번호를 바꾸려면 현재 비밀번호부터 확인
             if (changePassword) {
                 if (currentPassword == null || !PasswordUtil.matches(currentPassword, current.getPassword())) {
                     throw new FundingException(ErrorCode.WRONG_PASSWORD, "userId=" + loginUser.getUserId());
                 }
                 current.setPassword(PasswordUtil.hash(newPassword));
-                ServerLog.step("현재 비밀번호 확인 → 새 비밀번호 bcrypt 해시");
+                ServerLog.step("현재 비밀번호 확인 -> 새 비밀번호 bcrypt 해시");
             }
 
-            // 3) 입력한 항목만 덮어쓰기 (입력 안 한 항목은 기존 값 그대로)
             if (nickname != null) current.setNickname(nickname.trim());
             if (email != null) current.setEmail(email.trim());
             if (contact != null) current.setContact(contact.trim());
             if (input.getAddress() != null) current.setAddress(blankToNull(input.getAddress()));
             if (input.getDetailAddress() != null) current.setDetailAddress(blankToNull(input.getDetailAddress()));
 
-            // 4) 수정 (닉네임/이메일이 다른 회원과 겹치면 UNIQUE 키 위반 → 업무상 거절로 바꿔서 rollback)
             try {
                 int rows = userDAO.updateProfile(conn, current);
-                ServerLog.step("users UPDATE " + rows + "행 → commit");
+                ServerLog.step("users UPDATE " + rows + "행 -> commit");
             } catch (SQLException e) {
                 RuntimeException rejected = duplicateOr(e, null);
                 if (rejected != null) throw rejected;
@@ -189,14 +165,7 @@ public class UserService {
         return updated;
     }
 
-    // =====================================================================
-    // 도우미
-    // =====================================================================
-
-    /**
-     * UNIQUE 키 위반(1062)이면 어떤 값이 겹쳤는지에 맞는 업무상 거절로 바꾼다.
-     * 다른 DB 오류는 dbMessage 가 있으면 DataAccessException, 없으면 null.
-     */
+    // 1062면 에러 메시지에 있는 UNIQUE 키 이름 보고 뭐가 겹쳤는지 구분
     private RuntimeException duplicateOr(SQLException e, String dbMessage) {
         if (e.getErrorCode() == DUPLICATE_KEY && e.getMessage() != null) {
             String msg = e.getMessage();

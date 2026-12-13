@@ -4,12 +4,8 @@ import global.protocol.ErrorCode;
 import global.protocol.HandlingCode;
 import global.protocol.SuccessCode;
 
-/**
- * 클라이언트가 받은 응답 (성공 : SuccessCode + 응답 DTO / 실패 : ErrorCode).
- * 서버의 HandlerResult 와 같은 모양이라 화면 코드(ResultView 등)를 그대로 쓸 수 있다.
- */
+// 클라이언트가 서버한테 받은 결과 -> 성공이면 body, 실패면 errorCode
 public final class Response<T> {
-
     private final HandlingCode event;
     private final SuccessCode successCode;
     private final ErrorCode errorCode;

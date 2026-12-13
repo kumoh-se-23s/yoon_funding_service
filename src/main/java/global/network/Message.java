@@ -7,18 +7,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * 프로토콜 메시지 하나 (= 고정 헤더 + 블록헤더들 + 바디).
- *
- * blocks : 블록 목록. 블록 하나는 "데이터 목록"이고, 데이터 하나는 byte[] (null 가능).
- *          한 메시지 안의 블록들은 데이터 개수(서브헤더 구조)가 모두 같아야 한다.
- *
- * 바이트 변환(패킷 직렬화)은 강의 "프로그램 구현 개선 - 패킷 직렬화" 방식을 따른다.
- *  - 4bit 두 개를 1바이트로 합치기 / 나누기 (bitsToByte, byteToBits)
- *  - 고정 길이 헤더를 먼저 읽고, 그 안의 길이 정보만큼 readFully 로 끝까지 읽기 (TCP 데이터 경계 처리)
- */
+// 메시지 하나 = 고정 헤더 4B + 블록별 SubHeads + 데이터
+// 블록 하나 = byte[] 여러 개 (데이터 하나가 byte[] 하나)
 public final class Message {
-
     private final boolean moreMessage;
     private final int type;
     private final int group;
@@ -55,24 +46,19 @@ public final class Message {
     public int getCode() { return code; }
     public List<List<byte[]>> getBlocks() { return blocks; }
 
-    /** 블록 하나의 서브헤더 총 길이 (= 데이터 개수 × 3바이트) */
     public int subHeadsLength() {
         return blocks.isEmpty() ? 0 : blocks.get(0).size() * Protocol.SUBHEAD_SIZE;
     }
 
-    // =====================================================================
-    // 보내기 : 헤더 → 블록헤더(서브헤더)들 → 바디
-    // =====================================================================
+    // 헤더 -> SubHeads -> 데이터 순서로 씀
     public void writeTo(DataOutputStream out) throws IOException {
         int subHeadsLength = subHeadsLength();
 
-        // 고정 헤더 4바이트
         out.writeByte(bitsToByte(moreMessage ? Protocol.MORE_EXIST : Protocol.MORE_NONE, blocks.size()));
         out.writeByte(subHeadsLength);
         out.writeByte(bitsToByte(type, group));
         out.writeByte(code);
 
-        // 블록헤더 : 블록마다 데이터 길이들(3바이트씩)
         for (List<byte[]> block : blocks) {
             for (byte[] data : block) {
                 int length = (data == null) ? Protocol.NULL_LENGTH : data.length;
@@ -83,7 +69,6 @@ public final class Message {
             }
         }
 
-        // 바디 : 블록 순서대로 데이터 이어 붙이기
         for (List<byte[]> block : blocks) {
             for (byte[] data : block) {
                 if (data != null) out.write(data);
@@ -91,12 +76,10 @@ public final class Message {
         }
     }
 
-    // =====================================================================
-    // 받기 : 고정 헤더 4바이트를 먼저 읽고, 그 안의 길이 정보로 나머지를 정확히 읽는다
-    // =====================================================================
+    // readFully로 정해진 길이만큼 다 올 때까지 기다렸다가 읽음 -> TCP가 쪼개서 보내도 상관없음
     public static Message readFrom(DataInputStream in) throws IOException {
         byte[] header = new byte[Protocol.FIXED_HEADER_SIZE];
-        in.readFully(header);   // 상대가 연결을 끊었으면 EOFException
+        in.readFully(header);
 
         byte[] moreAndCount = byteToBits(header[0]);
         int more = moreAndCount[0];
@@ -115,7 +98,6 @@ public final class Message {
         }
         int fieldCount = subHeadsLength / Protocol.SUBHEAD_SIZE;
 
-        // 블록헤더(서브헤더)들 읽기
         int[][] lengths = new int[blockCount][fieldCount];
         for (int b = 0; b < blockCount; b++) {
             for (int f = 0; f < fieldCount; f++) {
@@ -123,7 +105,6 @@ public final class Message {
             }
         }
 
-        // 바디 읽기 : 서브헤더에 적힌 길이만큼 readFully
         List<List<byte[]>> blocks = new ArrayList<>(blockCount);
         for (int b = 0; b < blockCount; b++) {
             List<byte[]> block = new ArrayList<>(fieldCount);
@@ -147,31 +128,26 @@ public final class Message {
         }
     }
 
-    // =====================================================================
-    // 비트 / 바이트 변환 (강의 자료의 bitsToByte, byteToBits)
-    // =====================================================================
-
-    /** 4bit 값 두 개를 한 바이트로 (high: 상위 4비트, low: 하위 4비트) */
+    // 4bit 두 개 -> 1B 로 합치기 (강의자료 bitsToByte)
     public static byte bitsToByte(int high, int low) {
         return (byte) ((0x0F & high) << 4 | (0x0F & low));
     }
 
-    /** 한 바이트를 4bit 값 두 개로 */
+    // 1B -> 앞 4bit, 뒤 4bit 로 나누기
     public static byte[] byteToBits(byte data) {
         return new byte[]{(byte) ((data >> 4) & 0x0F), (byte) (data & 0x0F)};
     }
 
     private static void writeLength(DataOutputStream out, int length) throws IOException {
-        out.writeByte((length >> 16) & 0xFF);
-        out.writeByte((length >> 8) & 0xFF);
-        out.writeByte(length & 0xFF);
+        out.writeInt(length);
     }
 
     private static int readLength(DataInputStream in) throws IOException {
-        int b1 = in.readUnsignedByte();
-        int b2 = in.readUnsignedByte();
-        int b3 = in.readUnsignedByte();
-        return (b1 << 16) | (b2 << 8) | b3;
+        int length = in.readInt();
+        if (length != Protocol.NULL_LENGTH && (length < 0 || length > Protocol.MAX_FIELD_LENGTH)) {
+            throw new ProtocolException("데이터 길이 오류: " + length);
+        }
+        return length;
     }
 
     private static void check4bit(String name, int value) {

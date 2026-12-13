@@ -5,12 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * [응답] 개인정보 (개인정보 보기 / 개인정보 수정 성공 시 수정된 정보)
- * HandlingCode: MY_INFO, UPDATE_PROFILE   방향: 서버 -> 클라이언트
- *
- * 비밀번호(해시)는 보내지 않는다.
- */
+// 내 정보 (비밀번호는 안 보냄)
 @Data
 @Builder
 @NoArgsConstructor
@@ -25,6 +20,5 @@ public class MyInfoResponse {
     private String email;
     private String address;
     private String detailAddress;
-    // 가입일 "yyyy-MM-dd HH:mm:ss"
     private String createdAt;
 }

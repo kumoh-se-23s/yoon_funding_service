@@ -2,13 +2,8 @@ package client.view;
 
 import global.protocol.dto.*;
 
-/**
- * 회원 화면 : 시작 메뉴, 회원가입, 로그인, 내 정보, 개인정보 수정, 유형별 메뉴.
- *
- * 입력값 형식은 여기서 한 번 걸러서(빠른 안내) 보내고, 최종 검사는 서버가 다시 한다.
- */
+// 시작 메뉴, 유형별 메뉴, 회원가입/로그인/내 정보/개인정보 수정 화면
 public class UserClientView {
-
     private static final String EMAIL = "^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$";
     private static final String CONTACT = "^\\d{2,3}-\\d{3,4}-\\d{4}$";
     private static final String LOGIN_ID = "^[A-Za-z0-9_]{4,20}$";
@@ -18,10 +13,6 @@ public class UserClientView {
     public UserClientView(ConsoleInput in) {
         this.in = in;
     }
-
-    // =====================================================================
-    // 메뉴
-    // =====================================================================
 
     public int startMenu(String serverAddress) {
         System.out.println();
@@ -35,32 +26,34 @@ public class UserClientView {
         return in.number("선택: ", 0, 2);
     }
 
-    /** 서포터 메뉴 */
     public int supporterMenu(LoginResponse user) {
         header(user);
-        System.out.println(" 1. 프로젝트 상세보기 (사진 보기·리워드 신청·좋아요)");
-        System.out.println(" 2. 리워드 신청");
-        System.out.println(" 3. 리워드 신청 취소");
-        System.out.println(" 4. 후원 내역 조회");
-        System.out.println(" 5. 리뷰 / 별점 등록");
-        System.out.println(" 6. 좋아요 / 좋아요 취소");
-        System.out.println(" 7. 내 정보 보기");
-        System.out.println(" 8. 개인정보 수정");
+        System.out.println(" 1. 프로젝트 둘러보기 (목록 -> 상세보기)");
+        System.out.println(" 2. 프로젝트 상세보기 (사진 보기·리워드 신청·좋아요)");
+        System.out.println(" 3. 리워드 신청");
+        System.out.println(" 4. 리워드 신청 취소");
+        System.out.println(" 5. 후원 내역 조회");
+        System.out.println(" 6. 리뷰 / 별점 등록");
+        System.out.println(" 7. 좋아요 / 좋아요 취소");
+        System.out.println(" 8. 내 정보 보기");
+        System.out.println(" 9. 개인정보 수정");
         System.out.println(" 0. 로그아웃");
         System.out.println("==============================================");
-        return in.number("선택: ", 0, 8);
+        return in.number("선택: ", 0, 9);
     }
 
-    /** 메이커 공통 메뉴 (프로젝트 관리 메뉴 위에 함께 보여 줌) */
+    // 메이커 메뉴 1~12는 ProjectManagementClientView 거 그대로 쓰고 13번부터 붙임
     public void makerExtraMenu(LoginResponse user) {
         header(user);
-        System.out.println("[공통] 13. 프로젝트 상세보기   14. 리뷰 조회   15. 내 정보 보기   16. 개인정보 수정");
+        System.out.println("[조회] 13. 프로젝트 둘러보기   14. 프로젝트 상세보기   15. 펀딩 현황   16. 리뷰 조회");
+        System.out.println("[회원] 17. 내 정보 보기   18. 개인정보 수정");
     }
 
-    /** 관리자 공통 메뉴 (심사 메뉴 위에 함께 보여 줌) */
+    // 관리자 메뉴 1~3도 마찬가지로 4번부터 붙임
     public void adminExtraMenu(LoginResponse user) {
         header(user);
-        System.out.println("[공통] 4. 프로젝트 상세보기   5. 내 정보 보기   6. 개인정보 수정");
+        System.out.println("[조회] 4. 프로젝트 둘러보기   5. 프로젝트 상세보기   6. 전체 펀딩 현황");
+        System.out.println("[회원] 7. 내 정보 보기   8. 개인정보 수정");
     }
 
     private void header(LoginResponse user) {
@@ -70,10 +63,7 @@ public class UserClientView {
         System.out.println("----------------------------------------------");
     }
 
-    // =====================================================================
-    // 회원가입 / 로그인
-    // =====================================================================
-
+    // 형식 틀리면 그 항목만 다시 입력, 비번은 두 번 입력해서 확인
     public SignUpRequest inputSignUp() {
         System.out.println("\n=== 회원가입 ===");
         int roleNo = in.number("가입 유형 (1: 서포터, 2: 메이커, 0: 취소): ", 0, 2);
@@ -118,10 +108,6 @@ public class UserClientView {
         System.out.println("로그인 성공 : " + res.getNickname() + " (" + res.getLoginId() + ", " + roleName(res.getRole()) + ")");
     }
 
-    // =====================================================================
-    // 내 정보 / 개인정보 수정
-    // =====================================================================
-
     public void printMyInfo(MyInfoResponse me) {
         System.out.println("\n[내 정보]");
         new TablePrinter("항목", "내용")
@@ -138,7 +124,7 @@ public class UserClientView {
                 .print();
     }
 
-    /** 바꾸지 않을 항목은 Enter (= null 로 보내서 기존 값 유지). 바꿀 게 없으면 null */
+    // [ ] 안에 현재 값 보여주고 Enter 치면 그대로 둠, 바꾼 게 없으면 null
     public UpdateProfileRequest inputUpdateProfile(MyInfoResponse current) {
         System.out.println("\n=== 개인정보 수정 (바꾸지 않을 항목은 그냥 Enter) ===");
         String nickname = emptyToNull(in.line("닉네임   [" + current.getNickname() + "] : "));
@@ -168,10 +154,6 @@ public class UserClientView {
                 .build();
     }
 
-    // =====================================================================
-    // 입력 도우미
-    // =====================================================================
-
     private String inputNewPasswordTwice(String prompt) {
         while (true) {
             String pw = in.line(prompt);
@@ -192,6 +174,7 @@ public class UserClientView {
         }
     }
 
+    // Enter면 null (안 바꿈)
     private String optional(String prompt, String regex, String error) {
         while (true) {
             String s = in.line(prompt);

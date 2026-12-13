@@ -39,7 +39,10 @@ public enum SuccessCode {
     REJECT_PROJECT_OK(HandlingCode.REJECT_PROJECT, 2225, "프로젝트를 거절했습니다."),
 
     GET_REWARD_IMAGE_OK(HandlingCode.GET_REWARD_IMAGE, 2332, "리워드 사진을 조회했습니다."),
-    GET_PROJECT_IMAGE_OK(HandlingCode.GET_PROJECT_IMAGE, 2333, "프로젝트 대표 사진을 조회했습니다.");
+    GET_PROJECT_IMAGE_OK(HandlingCode.GET_PROJECT_IMAGE, 2333, "프로젝트 대표 사진을 조회했습니다."),
+    PROJECT_LIST_OK(HandlingCode.PROJECT_LIST, 2334, "프로젝트 목록을 조회했습니다."),
+    FUNDING_STATUS_OK(HandlingCode.FUNDING_STATUS, 2335, "프로젝트 펀딩 현황을 조회했습니다."),
+    ALL_FUNDING_STATUS_OK(HandlingCode.ALL_FUNDING_STATUS, 2226, "전체 프로젝트 펀딩 현황을 조회했습니다.");
 
     private final HandlingCode event;
     private final int code;

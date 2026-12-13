@@ -1,7 +1,4 @@
 package global.network;
 
-/**
- * 결과(Type 0x3) 메시지의 바디.
- * 실패(Code 0x02) 일 때 errorCode 에 global.protocol.ErrorCode 의 번호(예: 4303)를 담는다.
- */
+// 처리 실패할 때 (Type 결과, Code 실패) 데이터에 ErrorCode 번호만 담아서 보냄
 public record ResultBody(int errorCode) { }

@@ -10,44 +10,22 @@ import java.time.LocalTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * 요청/응답 DTO 객체 ↔ 프로토콜 메시지(블록, 서브헤더, 바디) 변환 (패킷 직렬화 / 역직렬화).
- *
- * 규칙
- *  1) DTO 하나 = 블록 하나. 블록의 데이터 순서 = DTO 필드(레코드 컴포넌트) 선언 순서.
- *     - 숫자 : long 8B, int 4B, short 2B, byte·boolean 1B, double 8B (빅 엔디언)
- *     - 문자열 : UTF-8 바이트 / byte[](이미지) : 그대로 / enum : 이름(UTF-8) / 날짜시각 : ISO 문자열
- *     - 서브헤더에는 각 데이터의 길이만 들어간다. (null 은 길이 0xFFFFFF)
- *  2) DTO 안의 목록(List) 필드는 그 자리에 "개수(int)"를 넣고,
- *     목록의 각 항목은 부모 블록 뒤에 별도 블록으로 이어 보낸다. (DTO 안의 DTO 는 개수 0/1 인 목록과 같게 처리)
- *  3) 같은 구조의 블록이 연속되면 한 메시지에 최대 15개까지 묶고,
- *     구조가 바뀌거나 15개를 넘으면 More Message = 1 로 다음 메시지에 이어 보낸다.
- *
- * 예) 프로젝트 상세보기 응답 (리워드 3개, 버튼 4개)
- *   메시지1 : [상세정보 블록]                      More=1
- *   메시지2 : [리워드1][리워드2][리워드3]          More=1
- *   메시지3 : [버튼1][버튼2][버튼3][버튼4]         More=0
- *
- * 서버와 클라이언트가 같은 DTO 클래스(global.protocol.dto)를 쓰기 때문에 받는 쪽도 같은 순서로 복원할 수 있다.
- */
+// DTO <-> 블록(byte[] 목록) 변환
+// 필드 하나 = 데이터 하나, DTO 하나 = 블록 하나
+// List 필드는 개수만 부모 블록에 넣고 원소들은 뒤에 블록으로 따로 붙임
+// 같은 구조 블록끼리 최대 15개씩 메시지 하나로 묶고, 넘치면 More Message = 1
 public final class DtoCodec {
-
     private DtoCodec() {}
 
     private static final int MAX_DEPTH = 16;
 
-    // =====================================================================
-    // DTO → 메시지
-    // =====================================================================
-
-    /** dto 를 메시지들로 바꾼다. dto 가 null 이면 블록 없는 메시지 하나. */
+    // dto -> 메시지 목록
     public static List<Message> encode(int type, int group, int code, Object dto) throws ProtocolException {
         List<Entry> entries = new ArrayList<>();
         if (dto != null) {
             encodeObject(dto, dto.getClass(), entries, 0);
         }
 
-        // 같은 구조의 블록끼리 최대 15개씩 묶기
         List<List<List<byte[]>>> grouped = new ArrayList<>();
         List<List<byte[]>> current = new ArrayList<>();
         Object currentKey = null;
@@ -79,7 +57,7 @@ public final class DtoCodec {
         if (depth > MAX_DEPTH) throw new ProtocolException("DTO 가 너무 깊게 중첩되어 있습니다: " + cls.getName());
         Shape shape = shapeOf(cls);
         List<byte[]> fields = new ArrayList<>(shape.props.size());
-        List<Object[]> children = new ArrayList<>();   // {Prop, value}
+        List<Object[]> children = new ArrayList<>();
 
         for (Prop p : shape.props) {
             Object value = p.get(obj);
@@ -117,11 +95,7 @@ public final class DtoCodec {
         }
     }
 
-    // =====================================================================
-    // 메시지 → DTO
-    // =====================================================================
-
-    /** 메시지들을 cls 타입 DTO 로 복원한다. 블록이 하나도 없으면 null. */
+    // 메시지 목록 -> dto (블록 순서대로 하나씩 꺼내면서 채움)
     public static <T> T decode(List<Message> messages, Class<T> cls) throws ProtocolException {
         Deque<List<byte[]>> blocks = new ArrayDeque<>();
         for (Message m : messages) blocks.addAll(m.getBlocks());
@@ -182,10 +156,7 @@ public final class DtoCodec {
         return shape.create(values);
     }
 
-    // =====================================================================
-    // 값 하나 ↔ 바이트
-    // =====================================================================
-
+    // 데이터 하나로 보낼 수 있는 타입들 (숫자, 문자열, byte[], 날짜, enum ...)
     private static boolean isScalar(Class<?> c) {
         return c.isPrimitive() || c == String.class || c == byte[].class || c.isEnum()
                 || c == Long.class || c == Integer.class || c == Short.class || c == Byte.class
@@ -206,7 +177,7 @@ public final class DtoCodec {
         if (c == byte[].class) return (byte[]) v;
         if (c.isEnum()) return utf8(((Enum<?>) v).name());
         if (c == BigDecimal.class) return utf8(((BigDecimal) v).toPlainString());
-        return utf8(v.toString());   // String, LocalDateTime, LocalDate, LocalTime
+        return utf8(v.toString());
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -263,10 +234,6 @@ public final class DtoCodec {
         return 0;
     }
 
-    // =====================================================================
-    // DTO 구조 분석 (리플렉션, 클래스별로 한 번만)
-    // =====================================================================
-
     private enum Kind { SCALAR, LIST, OBJECT }
 
     private record Entry(Object key, List<byte[]> fields) {}
@@ -274,10 +241,10 @@ public final class DtoCodec {
     private static final class Prop {
         final String name;
         final Class<?> raw;
-        final Class<?> element;   // LIST 일 때 항목 타입
+        final Class<?> element;
         final Kind kind;
-        final Method accessor;    // 레코드
-        final Field field;        // 일반 클래스
+        final Method accessor;
+        final Field field;
 
         Prop(String name, Class<?> raw, Type generic, Method accessor, Field field) {
             this.name = name;
@@ -316,6 +283,7 @@ public final class DtoCodec {
         }
     }
 
+    // 클래스별 필드 목록 (record면 생성자 순서, 일반 클래스면 선언 순서)
     private static final class Shape {
         final Class<?> cls;
         final List<Prop> props;
@@ -345,7 +313,7 @@ public final class DtoCodec {
                         f.setAccessible(true);
                         list.add(new Prop(f.getName(), f.getType(), f.getGenericType(), null, f));
                     }
-                    constructor = cls.getDeclaredConstructor();   // Lombok @NoArgsConstructor
+                    constructor = cls.getDeclaredConstructor();
                 }
                 constructor.setAccessible(true);
             } catch (NoSuchMethodException e) {

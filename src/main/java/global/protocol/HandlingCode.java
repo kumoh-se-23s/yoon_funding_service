@@ -10,7 +10,7 @@ public enum HandlingCode {
     // ---------------- 회원 (sign / my information) ----------------
     // 회원가입 - 요청: SignUpRequest / 응답: SignUpResponse (비로그인)
     SIGN_UP(101, "회원가입"),
-    // 로그인 - 요청: LoginRequest / 응답: LoginResponse (비로그인). 성공하면 서버가 연결(세션)에 사용자를 저장
+    // 로그인 - 요청: LoginRequest / 응답: LoginResponse (비로그인) -> 성공하면 서버가 연결(세션)에 사용자 저장
     LOGIN(102, "로그인"),
     // 로그아웃 - 요청: LogoutRequest / 응답: ResultDTO (모든 유형)
     LOGOUT(103, "로그아웃"),
@@ -73,7 +73,14 @@ public enum HandlingCode {
 
     // 상세보기에서 선택한 사진만 요청 (프로젝트 상세보기와 같은 권한)
     GET_REWARD_IMAGE(332, "리워드 사진 보기"),
-    GET_PROJECT_IMAGE(333, "프로젝트 대표 사진 보기");
+    GET_PROJECT_IMAGE(333, "프로젝트 대표 사진 보기"),
+
+    // 프로젝트 기본조회 - 요청: ProjectListRequest / 응답: ProjectListResponse (모든 유형)
+    PROJECT_LIST(334, "프로젝트 기본조회"),
+    // 프로젝트별 펀딩 현황 - 요청: FundingStatusRequest / 응답: FundingStatusResponse (maker, 본인 프로젝트)
+    FUNDING_STATUS(335, "프로젝트 펀딩 현황"),
+    // 전체 펀딩 현황 - 요청: AllFundingStatusRequest / 응답: AllFundingStatusResponse (admin)
+    ALL_FUNDING_STATUS(226, "전체 펀딩 현황");
 
     private final int code;
     private final String eventName;

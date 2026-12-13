@@ -17,17 +17,10 @@ import javax.sql.DataSource;
 import java.io.IOException;
 import java.util.Arrays;
 
-/**
- * 크라우드펀딩 서버 실행 (TCP).
- *
- * 실행 :  ServerApp [포트]            기본 포트 5000
- *         ServerApp 5000 --no-schedule  펀딩 시작/마감 자동 처리(5초 주기)를 끄고 실행
- *
- * 요청 종류(HandlingCode)마다 담당 팀원의 핸들러를 등록한다.
- * 새 기능을 통신에 붙이려면 ① global.network.MessageCode 에 Group/Code 추가 ② 아래에 register 한 줄 추가.
- */
+// 서버 실행하는 곳
+// ServerApp [포트] -> 기본 5000, --no-schedule 붙이면 펀딩 자동 시작/마감 꺼짐
+// 기능 새로 붙이려면 MessageCode에 Group/Code 넣고 createDispatcher에 register 한 줄 추가하면 됨
 public class ServerApp {
-
     public static void main(String[] args) throws IOException {
         int port = Protocol.DEFAULT_PORT;
         for (String arg : args) {
@@ -37,7 +30,7 @@ public class ServerApp {
         DataSource dataSource = PooledDataSource.getDataSource();
         RequestDispatcher dispatcher = createDispatcher(dataSource);
 
-        // 펀딩 시작일/마감일 자동 처리 (ready → ongoing, 마감 → success/fail)
+        // 펀딩 시작일, 마감일 되면 상태 자동으로 바꿔주는 스케줄
         if (!Arrays.asList(args).contains("--no-schedule")) {
             new FundingResultService(dataSource, new FundingResultDAO()).startAutomaticFinalization(5);
             ServerLog.network("펀딩 시작/마감 자동 처리 시작 (5초 주기)");
@@ -46,7 +39,7 @@ public class ServerApp {
         new FundingServer(port, dispatcher).start();
     }
 
-    /** 요청 종류 → 핸들러 연결표 */
+    // 요청 종류 -> 핸들러 연결표
     public static RequestDispatcher createDispatcher(DataSource dataSource) {
         SqlSessionFactory sqlSessionFactory = MyBatisConnectionFactory.getSqlSessionFactory();
         FundingSupportDAO supportDAO = new FundingSupportDAO();
@@ -59,17 +52,21 @@ public class ServerApp {
         ProjectDetailHandler detail = new ProjectDetailHandler(
                 new ProjectDetailService(sqlSessionFactory, new ProjectDetailDAO(), likeDAO));
         ProjectManagementHandler project = new ProjectManagementHandler(dataSource);
+        ProjectQueryHandler query = new ProjectQueryHandler(
+                new ProjectService(dataSource, new ProjectDAO()),
+                new AdminFundingStatusService(dataSource, new AdminFundingStatusDAO()),
+                new FundingResultService(dataSource, new FundingResultDAO()));
 
         RequestDispatcher d = new RequestDispatcher();
 
-        // ---------------- 회원 (로그인 없이 가능 : 회원가입, 로그인) ----------------
+        // 회원 (회원가입, 로그인만 로그인 없이 가능)
         d.register(HandlingCode.SIGN_UP, SignUpRequest.class, false, user::signUp);
         d.register(HandlingCode.LOGIN, LoginRequest.class, false, user::login);
         d.register(HandlingCode.LOGOUT, LogoutRequest.class, true, user::logout);
         d.register(HandlingCode.MY_INFO, MyInfoRequest.class, true, user::myInfo);
         d.register(HandlingCode.UPDATE_PROFILE, UpdateProfileRequest.class, true, user::updateProfile);
 
-        // ---------------- 이하 로그인 필요 : 유형(서포터/메이커/관리자) 검사는 각 서비스가 한다 ----------------
+        // 여기부터 로그인 필요 -> 서포터/메이커/관리자 구분은 각 핸들러, 서비스에서 함
         // 후원
         d.register(HandlingCode.SUPPORT_REWARD, SupportRewardRequest.class, true,
                 (s, r) -> support.supportReward(s.getLoginUser(), r));
@@ -85,14 +82,20 @@ public class ServerApp {
         // 좋아요
         d.register(HandlingCode.TOGGLE_LIKE, ToggleLikeRequest.class, true,
                 (s, r) -> like.toggleLike(s.getLoginUser(), r));
-        // 프로젝트 상세보기 / 사진
+        // 프로젝트 조회, 상세보기, 사진, 펀딩 현황
+        d.register(HandlingCode.PROJECT_LIST, ProjectListRequest.class, true,
+                (s, r) -> query.projectList(s.getLoginUser(), r));
+        d.register(HandlingCode.FUNDING_STATUS, FundingStatusRequest.class, true,
+                (s, r) -> query.fundingStatus(s.getLoginUser(), r));
+        d.register(HandlingCode.ALL_FUNDING_STATUS, AllFundingStatusRequest.class, true,
+                (s, r) -> query.allFundingStatus(s.getLoginUser(), r));
         d.register(HandlingCode.PROJECT_DETAIL, ProjectDetailRequest.class, true,
                 (s, r) -> detail.projectDetail(s.getLoginUser(), r));
         d.register(HandlingCode.GET_REWARD_IMAGE, GetRewardImageRequest.class, true,
                 (s, r) -> detail.getRewardImage(s.getLoginUser(), r));
         d.register(HandlingCode.GET_PROJECT_IMAGE, GetProjectImageRequest.class, true,
                 (s, r) -> detail.getProjectImage(s.getLoginUser(), r));
-        // 프로젝트 등록·수정 / 리워드 관리 / 심사 (메이커, 관리자)
+        // 프로젝트 등록, 수정, 리워드 관리, 심사 (메이커, 관리자)
         d.register(HandlingCode.REGISTER_PROJECT, RegisterProjectRequest.class, true,
                 (s, r) -> project.registerProject(s.getLoginUser(), r));
         d.register(HandlingCode.UPDATE_PROJECT, UpdateProjectRequest.class, true,

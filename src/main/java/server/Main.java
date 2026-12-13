@@ -115,7 +115,7 @@ public class Main {
         loginUser = null;
     }
 
-    // 로그인 중 DB 장애는 비밀번호 오류로 세지 않고, 안내 후 로그인 절차를 끝낸다 (11.27. 공통 로그인 수정 요청)
+    // 로그인 중 DB 장애는 비번 틀린 횟수에 안 넣고 안내만 하고 끝냄 (11.27 공통 로그인 수정 요청)
     private static boolean loginFromConsole(int maxTry) {
         for (int i = 1; i <= maxTry; i++) {
             System.out.println("=== 로그인 (" + i + "/" + maxTry + ") ===");
@@ -198,7 +198,7 @@ public class Main {
                 return;
             }
 
-            // 4) 수정 실행 → 수정 대상은 loginUser로만 결정됨 (다른 사람 정보는 못 바꿈)
+            // 4) 수정 실행 -> 수정 대상은 loginUser로만 결정됨 (다른 사람 정보는 못 바꿈)
             UserDTO updated = userService.updateProfile(loginUser, form, currentPassword, newPassword);
             System.out.println("개인정보 수정 성공");
             userView.printUser("수정 후", updated);
@@ -206,7 +206,7 @@ public class Main {
                 System.out.println("비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용하세요.");
             }
         } catch (FundingException e) {
-            // 업무상 거절 : 닉네임/이메일 중복, 현재 비밀번호 불일치, 입력값 오류 → 서비스가 rollback 한 뒤 사유만 안내
+            // 닉네임/이메일 중복, 현재 비번 틀림, 입력값 오류 -> 서비스에서 rollback 하고 여기서 사유만 안내
             System.out.println("[수정 실패] " + e.getErrorCode().getMessage());
         } catch (DataAccessException e) {
             System.out.println("DB 오류로 개인정보를 수정하지 못했습니다. 잠시 후 다시 시도해 주세요.");

@@ -12,18 +12,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 받은 요청 메시지 → (Group/Code 로) 요청 종류 찾기 → 요청 DTO 복원 → 담당 핸들러 호출 → 응답 메시지.
- *
- * 핸들러는 통신을 모른다. 여기서 바이트(메시지) ↔ DTO 변환과 공통 검사(로그인 여부)를 맡는다.
- *
- * 응답 규칙
- *  - 성공 : Type 0x2(응답), 요청과 같은 Group/Code, 바디 = 응답 DTO
- *  - 실패 : Type 0x3(결과), Group 0x0(result), Code 0x02(실패), 바디 = ResultBody(ErrorCode 번호)
- */
+// 받은 메시지의 Group/Code 보고 맞는 핸들러 불러주는 곳
+// 요청 Type 확인 -> 로그인 필요한지 확인 -> DTO 복원 -> 핸들러 -> 응답 메시지로 바꾸기
 public class RequestDispatcher {
-
-    /** 요청 하나를 처리하는 함수 (세션, 요청 DTO) → 처리 결과 */
     @FunctionalInterface
     public interface Route<Q> {
         HandlerResult<?> handle(LoginSession session, Q request);
@@ -33,10 +24,6 @@ public class RequestDispatcher {
 
     private final Map<HandlingCode, Entry> routes = new EnumMap<>(HandlingCode.class);
 
-    /**
-     * 요청 종류 하나를 등록한다.
-     * @param loginRequired true 면 로그인하지 않은 연결의 요청은 핸들러까지 가지 않고 LOGIN_REQUIRED 로 거절
-     */
     @SuppressWarnings("unchecked")
     public <Q> RequestDispatcher register(HandlingCode event, Class<Q> requestType, boolean loginRequired, Route<Q> route) {
         if (!MessageCode.isMapped(event)) {
@@ -63,7 +50,6 @@ public class RequestDispatcher {
         }
         ServerLog.network("요청 종류 : " + event.getEventName() + " (" + MessageCode.describe(first.getGroup(), first.getCode()) + ")");
 
-        // 로그인 전용 기능을 로그인 없이 요청 → 핸들러까지 보내지 않는다 (기능 제한)
         if (entry.loginRequired() && session.getLoginUser() == null) {
             ServerLog.fail(event, ErrorCode.LOGIN_REQUIRED, "로그인하지 않은 연결");
             return fail(ErrorCode.LOGIN_REQUIRED);
@@ -81,7 +67,6 @@ public class RequestDispatcher {
         try {
             result = entry.route().handle(session, req);
         } catch (RuntimeException e) {
-            // 핸들러는 보통 예외를 HandlerResult.fail 로 바꿔 주지만, 혹시 새어 나온 예외도 같은 규칙으로 처리
             return fail(ErrorHandler.handle(event, e));
         }
 
@@ -96,13 +81,13 @@ public class RequestDispatcher {
         }
     }
 
-    /** 실패 결과 메시지 (Type 0x3 / Group 0x0 / Code 0x02 / 바디 = ErrorCode 번호) */
+    // 처리 실패 -> Type 결과(0x3), Group 0x0, Code 실패(0x02) + ErrorCode 번호
     public static List<Message> fail(ErrorCode code) {
         try {
             return DtoCodec.encode(Protocol.TYPE_RESULT, Protocol.GROUP_RESULT, Protocol.CODE_FAIL,
                     new ResultBody(code.getCode()));
         } catch (ProtocolException e) {
-            throw new IllegalStateException(e);   // int 하나라 실패할 수 없음
+            throw new IllegalStateException(e);
         }
     }
 }
