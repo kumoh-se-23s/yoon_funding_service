@@ -17,12 +17,11 @@ public final class ImageFileService {
         if (!Files.isRegularFile(file)) {
             throw new BusinessException(ErrorCode.INVALID_IMAGE, "파일을 찾을 수 없습니다: " + file);
         }
-        if (Files.size(file) > 65535) {
-            throw new BusinessException(ErrorCode.INVALID_IMAGE, "BLOB 제한(65535바이트)을 초과했습니다.");
+        try (var input = Files.newInputStream(file)) {
+            byte[] bytes = input.readNBytes(ProjectRules.MAX_IMAGE_BYTES + 1);
+            ProjectRules.validateImage(bytes);
+            return bytes;
         }
-        byte[] bytes = Files.readAllBytes(file);
-        ProjectRules.validateImage(bytes);
-        return bytes;
     }
 
     /** 다운로드는 다른 경로로 저장한 후 원본의 SHA-256과 비교할 수 있게 한다. */

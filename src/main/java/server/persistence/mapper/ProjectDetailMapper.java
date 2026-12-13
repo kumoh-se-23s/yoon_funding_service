@@ -2,6 +2,8 @@ package server.persistence.mapper;
 
 import org.apache.ibatis.annotations.*;
 import server.persistence.dto.ProjectDetailDTO;
+import server.persistence.dto.ProjectImageDTO;
+import server.persistence.dto.RewardDTO;
 import server.persistence.dto.RewardStockDTO;
 import server.persistence.provider.ProjectDetailSqlProvider;
 
@@ -49,4 +51,22 @@ public interface ProjectDetailMapper {
             @Result(property = "appliedCount", column = "applied_count")
     })
     List<RewardStockDTO> findRewardsWithStock(@Param("projectId") Long projectId);
+
+    @SelectProvider(type = ProjectDetailSqlProvider.class, method = "findImageAccess")
+    @ResultMap("projectDetailMap")
+    ProjectDetailDTO findImageAccess(@Param("projectId") long projectId);
+
+    @SelectProvider(type = ProjectDetailSqlProvider.class, method = "findRewardImage")
+    @Results({
+            @Result(property = "rewardId", column = "reward_id", id = true),
+            @Result(property = "imgBlob", column = "img_blob")
+    })
+    RewardDTO findRewardImage(@Param("projectId") long projectId, @Param("rewardId") long rewardId);
+
+    @SelectProvider(type = ProjectDetailSqlProvider.class, method = "findProjectImage")
+    @Results({
+            @Result(property = "imageId", column = "image_id", id = true),
+            @Result(property = "imgBlob", column = "img_blob")
+    })
+    ProjectImageDTO findProjectImage(@Param("projectId") long projectId);
 }

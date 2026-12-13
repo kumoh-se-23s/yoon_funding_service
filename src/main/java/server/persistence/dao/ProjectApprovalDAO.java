@@ -11,12 +11,12 @@ import java.util.List;
 public class ProjectApprovalDAO {
     public Long insert(Connection conn, ProjectApprovalDTO approval) throws SQLException {
         String sql = """
-                INSERT INTO project_approval(project_id, status, reject_reason, eval_at, submission_at)
+                INSERT INTO project_approval(project_id, project_status, reject_reason, eval_at, submission_at)
                 VALUES (?, ?, ?, ?, COALESCE(?, NOW()))
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setLong(1, approval.getProjectId());
-            ps.setString(2, approval.getProjectStatus()); // DTO의 기존 getter는 팀 코드 호환을 위해 유지
+            ps.setString(2, approval.getProjectStatus());
             ps.setString(3, approval.getRejectReason());
             ps.setObject(4, approval.getEvalAt());
             ps.setObject(5, approval.getSubmissionAt());
@@ -36,7 +36,7 @@ public class ProjectApprovalDAO {
                 ProjectApprovalDTO dto = new ProjectApprovalDTO();
                 dto.setApprovalId(rs.getLong("approval_id"));
                 dto.setProjectId(rs.getLong("project_id"));
-                dto.setProjectStatus(rs.getString("status"));
+                dto.setProjectStatus(rs.getString("project_status"));
                 dto.setRejectReason(rs.getString("reject_reason"));
                 dto.setEvalAt(rs.getObject("eval_at", java.time.LocalDateTime.class));
                 dto.setSubmissionAt(rs.getObject("submission_at", java.time.LocalDateTime.class));
@@ -48,8 +48,8 @@ public class ProjectApprovalDAO {
     public int approvePending(Connection conn, Long approvalId) throws SQLException {
         String sql = """
                 UPDATE project_approval
-                SET status = 'approved', reject_reason = NULL, eval_at = NOW()
-                WHERE approval_id = ? AND status = 'awaiting'
+                SET project_status = 'approved', reject_reason = NULL, eval_at = NOW()
+                WHERE approval_id = ? AND project_status = 'awaiting'
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, approvalId);
@@ -57,11 +57,29 @@ public class ProjectApprovalDAO {
         }
     }
 
+    /** 승인 순간의 DB 시각으로 초기 진행 상태를 정한다. 마감 결과는 공용 마감 처리가 담당한다. */
+    public int approveProject(Connection conn, Long projectId) throws SQLException {
+        String sql = """
+                UPDATE project
+                SET approval_status = 'approved',
+                    progress_status = CASE
+                        WHEN funding_start_at <= CURRENT_TIMESTAMP THEN 'ongoing'
+                        ELSE 'ready'
+                    END
+                WHERE project_id = ? AND approval_status = 'awaiting'
+                  AND funding_start_at IS NOT NULL AND funding_end_at > CURRENT_TIMESTAMP
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, projectId);
+            return ps.executeUpdate();
+        }
+    }
+
     public int rejectPending(Connection conn, Long approvalId, String reason) throws SQLException {
         String sql = """
                 UPDATE project_approval
-                SET status = 'unapproved', reject_reason = ?, eval_at = NOW()
-                WHERE approval_id = ? AND status = 'awaiting'
+                SET project_status = 'unapproved', reject_reason = ?, eval_at = NOW()
+                WHERE approval_id = ? AND project_status = 'awaiting'
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, reason);
@@ -79,7 +97,7 @@ public class ProjectApprovalDAO {
                     SELECT MAX(a2.approval_id) FROM project_approval a2
                     WHERE a2.project_id = p.project_id
                 )
-                WHERE p.approval_status = 'awaiting' AND a.status = 'awaiting'
+                WHERE p.approval_status = 'awaiting' AND a.project_status = 'awaiting'
                 ORDER BY a.submission_at, a.approval_id
                 """;
         List<PendingProjectDTO> result = new ArrayList<>();

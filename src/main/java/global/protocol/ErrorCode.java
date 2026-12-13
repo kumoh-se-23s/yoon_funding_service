@@ -44,7 +44,16 @@ public enum ErrorCode {
     ALREADY_REVIEWED(4501, "이미 리뷰를 등록한 후원입니다."),
 
     // 서버
-    DATABASE_ERROR(5001, "서버에서 데이터 처리 중 오류가 발생했습니다.");
+    DATABASE_ERROR(5001, "서버에서 데이터 처리 중 오류가 발생했습니다."),
+
+    // 프로젝트 등록·리워드 관리·심사
+    ONLY_ADMIN(4004, "관리자만 이용할 수 있습니다."),
+    INVALID_IMAGE(4102, "PNG 또는 JPEG 이미지를 확인해 주세요."),
+    INVALID_PROJECT_STATE(4206, "현재 프로젝트 상태에서는 처리할 수 없습니다."),
+    REVIEW_IN_PROGRESS(4207, "이미 심사가 진행 중입니다."),
+    REWARD_REQUIRED(4208, "심사 신청 전에 리워드를 등록해 주세요."),
+    APPROVAL_NOT_FOUND(4209, "심사 신청 이력을 찾을 수 없습니다."),
+    IMAGE_NOT_FOUND(4103, "등록된 사진이 없습니다.");
 
     private final int code;
     private final String message;
