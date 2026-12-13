@@ -292,6 +292,16 @@ public class Main {
                     if (res != null) likeClientView.printToggleLike(res);
                     break;
                 }
+                case GET_REWARD_IMAGE: {
+                    detailClientView.browseRewardImages(detail,
+                            req -> showResult(detailHandler.getRewardImage(loginUser, req)));
+                    break;
+                }
+                case GET_PROJECT_IMAGE: {
+                    detailClientView.showProjectImage(detail,
+                            req -> showResult(detailHandler.getProjectImage(loginUser, req)));
+                    break;
+                }
                 case GET_REVIEW: {
                     GetReviewResponse res = showResult(reviewHandler.getReview(loginUser, new GetReviewRequest(projectId)));
                     if (res != null) reviewClientView.printGetReview(res);

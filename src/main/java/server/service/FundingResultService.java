@@ -40,6 +40,14 @@ public class FundingResultService {
         this.fundingResultDAO = fundingResultDAO;
     }
 
+    public int startReadyProjects() {
+        try (Connection conn = dataSource.getConnection()) {
+            return fundingResultDAO.startReadyProjects(conn);
+        } catch (SQLException e) {
+            throw new DataAccessException("예약 프로젝트 시작 처리 실패", e);
+        }
+    }
+
     public int finalizeEndedProjects() {
         try (Connection conn = dataSource.getConnection()) {
             return fundingResultDAO.finalizeEndedProjects(conn);
@@ -79,6 +87,11 @@ public class FundingResultService {
         scheduler.scheduleWithFixedDelay(() -> {
             try {
                 finalizeEndedProjects();
+            } catch (DataAccessException e) {
+                System.err.println(e.getMessage());
+            }
+            try {
+                startReadyProjects();
             } catch (DataAccessException e) {
                 System.err.println(e.getMessage());
             }

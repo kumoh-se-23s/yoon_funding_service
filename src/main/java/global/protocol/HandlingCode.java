@@ -26,7 +26,42 @@ public enum HandlingCode {
     TOGGLE_LIKE(321, "좋아요 토글"),
 
     // 프로젝트 상세보기 - 요청: ProjectDetailRequest / 응답: ProjectDetailResponse (모든 유형, 유형별로 내용이 다름) */
-    PROJECT_DETAIL(331, "프로젝트 상세보기");
+    PROJECT_DETAIL(331, "프로젝트 상세보기"),
+
+    // 메이커 · RegisterProjectRequest → ProjectRegistrationResultDTO
+    REGISTER_PROJECT(201, "프로젝트 등록"),
+    // 메이커 · UpdateProjectRequest → ResultDTO
+    UPDATE_PROJECT(202, "프로젝트 정보 수정"),
+    // 메이커 · ReplaceThumbnailRequest → ResultDTO
+    REPLACE_THUMBNAIL(203, "대표 이미지 교체"),
+    // 메이커 · RegisterScheduleRequest → ResultDTO
+    REGISTER_SCHEDULE(204, "결제·배송 일정 등록"),
+    // 메이커 · FindByMakerRequest → FindByMakerResponse
+    FIND_BY_MAKER(205, "내 프로젝트 목록 조회"),
+    // 메이커 · GetThumbnailRequest → ThumbnailResultDTO
+    GET_THUMBNAIL(206, "대표 이미지 조회"),
+    // 메이커 · RegisterRewardRequest → RewardRegistrationResultDTO
+    REGISTER_REWARD(211, "리워드 등록"),
+    // 메이커 · UpdateRewardRequest → ResultDTO
+    UPDATE_REWARD(212, "리워드 수정"),
+    // 메이커 · DeleteRewardRequest → ResultDTO
+    DELETE_REWARD(213, "리워드 삭제"),
+    // 메이커 · ListRewardsRequest → ListRewardsResponse
+    LIST_REWARDS(214, "내 프로젝트 리워드 목록 조회"),
+    // 메이커 · SubmitForReviewRequest → ReviewSubmissionResultDTO
+    SUBMIT_FOR_REVIEW(221, "프로젝트 심사 신청"),
+    // 메이커 · FindLatestReviewRequest → FindLatestReviewResponse
+    FIND_LATEST_REVIEW(222, "최근 심사 결과 조회"),
+    // 관리자 · PendingProjectsRequest → PendingProjectsResponse
+    PENDING_PROJECTS(223, "심사 대기 목록 조회"),
+    // 관리자 · ApproveProjectRequest → ResultDTO
+    APPROVE_PROJECT(224, "프로젝트 승인"),
+    // 관리자 · RejectProjectRequest → ResultDTO
+    REJECT_PROJECT(225, "프로젝트 거절"),
+
+    // 상세보기에서 선택한 사진만 요청 (프로젝트 상세보기와 같은 권한)
+    GET_REWARD_IMAGE(332, "리워드 사진 보기"),
+    GET_PROJECT_IMAGE(333, "프로젝트 대표 사진 보기");
 
     private final int code;
     private final String eventName;

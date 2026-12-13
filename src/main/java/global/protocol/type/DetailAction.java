@@ -9,12 +9,15 @@ import global.protocol.HandlingCode;
  *
  *  - SUPPORT_REWARD : 서포터 + 진행 중(ongoing) 프로젝트
  *  - TOGGLE_LIKE    : 서포터 (승인된 프로젝트)
+ *  - GET_REWARD_IMAGE / GET_PROJECT_IMAGE : 상세보기 권한이 있는 사용자
  *  - GET_REVIEW     : 프로젝트를 만든 메이커 + 마감(성공/실패) 프로젝트
  */
 public enum DetailAction {
     SUPPORT_REWARD(HandlingCode.SUPPORT_REWARD, "리워드 신청"),
     TOGGLE_LIKE(HandlingCode.TOGGLE_LIKE, "좋아요 / 좋아요 취소"),
-    GET_REVIEW(HandlingCode.GET_REVIEW, "리뷰 보기");
+    GET_REVIEW(HandlingCode.GET_REVIEW, "리뷰 보기"),
+    GET_REWARD_IMAGE(HandlingCode.GET_REWARD_IMAGE, "리워드 사진 보기"),
+    GET_PROJECT_IMAGE(HandlingCode.GET_PROJECT_IMAGE, "프로젝트 대표 사진 보기");
 
     private final HandlingCode event;
     private final String label;

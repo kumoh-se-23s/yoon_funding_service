@@ -9,11 +9,13 @@ import server.persistence.dao.RewardDAO;
 import server.persistence.dto.PendingProjectDTO;
 import server.persistence.dto.ProjectApprovalDTO;
 import server.persistence.dto.ProjectDTO;
+import global.protocol.dto.ResultDTO;
 import server.persistence.dto.UserDTO;
 
 import javax.sql.DataSource;
 import java.util.List;
 
+/** 관리자가 심사 신청된 프로젝트를 승인하거나 거절한다. */
 public class ProjectApprovalService {
     private final DbTransaction tx;
     private final ProjectDAO projects;
@@ -36,14 +38,15 @@ public class ProjectApprovalService {
         return tx.read(approvals::findPendingProjects);
     }
 
-    public void approveProject(UserDTO admin, Long projectId) {
+    public ResultDTO approveProject(UserDTO admin, Long projectId) {
         ProjectRules.requireRole(admin, "admin");
         ProjectRules.requireId(projectId);
-        tx.write(conn -> {
+        return tx.write(conn -> {
             // 먼저 프로젝트를 잠근다. 메이커의 리워드 수정 및 관리자 중복 심사와 순서를 맞춘다.
             ProjectDTO project = projects.findByIdForUpdate(conn, projectId);
             ProjectApprovalDTO latest = approvals.findLatestByProject(conn, projectId, true);
             ensurePending(project, latest);
+            ProjectRules.requireFundingPeriod(project);
             if (rewards.countByProjectId(conn, projectId) < 1
                     || images.countThumbnails(conn, projectId) != 1) {
                 throw new BusinessException(ErrorCode.INVALID_PROJECT_STATE,
@@ -51,30 +54,30 @@ public class ProjectApprovalService {
             }
             // 심사 이력과 프로젝트의 상태 중 하나라도 실패하면 두 UPDATE를 모두 롤백한다.
             if (approvals.approvePending(conn, latest.getApprovalId()) != 1
-                    || projects.changeStatus(conn, projectId,
-                        ProjectRules.AWAITING, ProjectRules.APPROVED) != 1) {
-                throw new IllegalStateException("승인 상태를 갱신하지 못했습니다.");
+                    || approvals.approveProject(conn, projectId) != 1) {
+                throw new BusinessException(ErrorCode.INVALID_PROJECT_STATE,
+                        "심사 대기 상태와 펀딩 종료 시각을 확인해 주세요.");
             }
-            return null;
+            return new ResultDTO(true);
         });
     }
 
-    public void rejectProject(UserDTO admin, Long projectId, String reason) {
+    public ResultDTO rejectProject(UserDTO admin, Long projectId, String reason) {
         ProjectRules.requireRole(admin, "admin");
         ProjectRules.requireId(projectId);
-        if (reason == null || reason.isBlank() || reason.length() > 500) {
+        if (reason == null || reason.isBlank() || ProjectRules.tooLong(reason, 500)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "거절 사유는 1~500자로 입력해야 합니다.");
         }
-        tx.write(conn -> {
+        return tx.write(conn -> {
             ProjectDTO project = projects.findByIdForUpdate(conn, projectId);
             ProjectApprovalDTO latest = approvals.findLatestByProject(conn, projectId, true);
             ensurePending(project, latest);
             if (approvals.rejectPending(conn, latest.getApprovalId(), reason) != 1
                     || projects.changeStatus(conn, projectId,
                         ProjectRules.AWAITING, ProjectRules.UNAPPROVED) != 1) {
-                throw new IllegalStateException("거절 상태를 갱신하지 못했습니다.");
+                throw new BusinessException(ErrorCode.INVALID_PROJECT_STATE);
             }
-            return null;
+            return new ResultDTO(true);
         });
     }
 

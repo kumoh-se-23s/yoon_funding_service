@@ -2,6 +2,10 @@ package server.service;
 
 import global.protocol.ErrorCode;
 import global.protocol.type.DetailAction;
+import global.protocol.dto.GetProjectImageRequest;
+import global.protocol.dto.GetRewardImageRequest;
+import global.protocol.dto.ProjectImageResponse;
+import global.protocol.dto.RewardImageResponse;
 import global.protocol.dto.ProjectDetailRequest;
 import global.protocol.dto.ProjectDetailResponse;
 import global.protocol.dto.item.RewardItem;
@@ -9,9 +13,12 @@ import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import server.domain.UserRole;
 import server.error.FundingException;
+import server.exception.BusinessException;
 import server.persistence.dao.LikeDAO;
 import server.persistence.dao.ProjectDetailDAO;
 import server.persistence.dto.ProjectDetailDTO;
+import server.persistence.dto.ProjectImageDTO;
+import server.persistence.dto.RewardDTO;
 import server.persistence.dto.RewardStockDTO;
 import server.persistence.dto.UserDTO;
 import server.util.ServerLog;
@@ -86,6 +93,10 @@ public class ProjectDetailService {
             if (owner && ("success".equals(p.getProgressStatus()) || "fail".equals(p.getProgressStatus()))) {
                 actions.add(DetailAction.GET_REVIEW);
             }
+            if (!rewards.isEmpty()) {
+                actions.add(DetailAction.GET_REWARD_IMAGE);
+            }
+            actions.add(DetailAction.GET_PROJECT_IMAGE);
             ServerLog.step("다음 메뉴: " + actions);
 
             long goal = nz(p.getGoalAmount());
@@ -117,6 +128,64 @@ public class ProjectDetailService {
                     .availableActions(actions)
                     .build();
         }
+    }
+
+    public RewardImageResponse getRewardImage(UserDTO loginUser, GetRewardImageRequest req) {
+        UserRole role = requireViewer(loginUser);
+        if (req == null || req.projectId() <= 0 || req.rewardId() <= 0) {
+            throw new FundingException(ErrorCode.INVALID_INPUT);
+        }
+        try (SqlSession session = sqlSessionFactory.openSession()) {
+            requireVisibleProject(detailDAO.findImageAccess(session, req.projectId()), role, loginUser);
+            RewardDTO reward = detailDAO.findRewardImage(session, req.projectId(), req.rewardId());
+            if (reward == null) {
+                // 타 프로젝트 소속인지 여부는 공개하지 않는다.
+                throw new FundingException(ErrorCode.REWARD_NOT_FOUND);
+            }
+            return new RewardImageResponse(requireImage(reward.getImgBlob()));
+        }
+    }
+
+    public ProjectImageResponse getProjectImage(UserDTO loginUser, GetProjectImageRequest req) {
+        UserRole role = requireViewer(loginUser);
+        if (req == null || req.projectId() <= 0) {
+            throw new FundingException(ErrorCode.INVALID_INPUT);
+        }
+        try (SqlSession session = sqlSessionFactory.openSession()) {
+            requireVisibleProject(detailDAO.findImageAccess(session, req.projectId()), role, loginUser);
+            ProjectImageDTO image = detailDAO.findProjectImage(session, req.projectId());
+            return new ProjectImageResponse(requireImage(image == null ? null : image.getImgBlob()));
+        }
+    }
+
+    private static UserRole requireViewer(UserDTO user) {
+        UserRole role = RoleGuard.requireLogin(user);
+        if (user.getUserId() <= 0) throw new FundingException(ErrorCode.USER_NOT_FOUND);
+        return role;
+    }
+
+    /** 조회할 수 없으면 예외를 던지고, 가능하면 본인 프로젝트 여부를 반환한다. */
+    private static boolean requireVisibleProject(ProjectDetailDTO p, UserRole role, UserDTO user) {
+        if (p == null) {
+            throw new FundingException(ErrorCode.PROJECT_NOT_FOUND);
+        }
+        boolean owner = role == UserRole.MAKER && user.getUserId().equals(p.getMakerId());
+        if (!"approved".equals(p.getApprovalStatus()) && !owner && role != UserRole.ADMIN) {
+            throw new FundingException(ErrorCode.PROJECT_NOT_APPROVED);
+        }
+        return owner;
+    }
+
+    private static byte[] requireImage(byte[] data) {
+        if (data == null || data.length == 0) {
+            throw new FundingException(ErrorCode.IMAGE_NOT_FOUND);
+        }
+        try {
+            ProjectRules.validateImage(data);
+        } catch (BusinessException e) {
+            throw new FundingException(ErrorCode.INVALID_IMAGE);
+        }
+        return data;
     }
 
     private static RewardItem toRewardItem(RewardStockDTO r) {

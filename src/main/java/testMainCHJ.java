@@ -101,7 +101,7 @@ public class testMainCHJ {
                 : loginUser.getNickname() + " / userId=" + loginUser.getUserId() + " / " + loginUser.getRole()));
         System.out.println("----------------------------------------------");
         System.out.println(" 1. 로그인 / 사용자 바꾸기");
-        System.out.println(" 2. 프로젝트 상세보기 (유형별 메뉴: 신청·좋아요·리뷰 보기)");
+        System.out.println(" 2. 프로젝트 상세보기 (사진 보기·신청·좋아요·리뷰 보기)");
         System.out.println(" 3. 리워드 신청          [서포터]");
         System.out.println(" 4. 리워드 취소          [서포터]");
         System.out.println(" 5. 후원 내역 조회       [서포터]");
@@ -149,6 +149,10 @@ public class testMainCHJ {
                 case SUPPORT_REWARD -> doSupportReward(projectId);
                 case TOGGLE_LIKE -> doToggleLike(projectId);
                 case GET_REVIEW -> doGetReview(projectId);
+                case GET_REWARD_IMAGE -> detailView.browseRewardImages(detail,
+                        req -> show(detailHandler.getRewardImage(loginUser, req)));
+                case GET_PROJECT_IMAGE -> detailView.showProjectImage(detail,
+                        req -> show(detailHandler.getProjectImage(loginUser, req)));
             }
         }
     }

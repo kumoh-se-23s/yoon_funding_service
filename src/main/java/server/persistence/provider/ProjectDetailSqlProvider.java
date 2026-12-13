@@ -41,4 +41,21 @@ public class ProjectDetailSqlProvider {
                 .FROM("reward r")
                 .LEFT_OUTER_JOIN("support s ON s.reward_id = r.reward_id");
     }
+
+    // 사진을 열 때는 상세보기의 후원·좋아요 통계를 다시 집계하지 않는다.
+    public String findImageAccess() {
+        return "SELECT project_id, user_id AS maker_id, approval_status FROM project WHERE project_id = #{projectId}";
+    }
+
+    public String findRewardImage() {
+        return "SELECT reward_id, img_blob FROM reward WHERE project_id = #{projectId} AND reward_id = #{rewardId}";
+    }
+
+    public String findProjectImage() {
+        return """
+                SELECT image_id, img_blob FROM project_image
+                WHERE project_id = #{projectId} AND is_thumbnail = TRUE
+                ORDER BY image_id LIMIT 1
+                """;
+    }
 }

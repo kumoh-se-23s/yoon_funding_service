@@ -1,236 +1,195 @@
 package server.view;
 
+import client.view.ConsoleInput;
+import client.view.ProjectManagementClientView;
+import client.view.ResultView;
+import global.protocol.ErrorCode;
+import global.protocol.dto.*;
 import server.exception.BusinessException;
+import server.handler.HandlerResult;
+import server.handler.ProjectManagementHandler;
 import server.persistence.PooledDataSource;
-import server.persistence.dao.*;
-import server.persistence.dto.*;
-import server.service.*;
+import server.persistence.dao.FundingResultDAO;
+import server.persistence.dao.UserDAO;
+import server.persistence.dto.UserDTO;
+import server.service.FundingResultService;
+import server.service.ImageFileService;
+import server.service.UserService;
 
 import javax.sql.DataSource;
 import java.io.IOException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.NoSuchElementException;
 import java.util.Scanner;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
 
-/**
- * TCP 연결 전 메이커·관리자 기능을 직접 확인하기 위한 콘솔.
- * 실행 시 샘플 데이터를 자동으로 생성하거나 DB를 초기화하지 않는다.
- */
+/** 통신 연결 전 클라이언트 요청과 서버 핸들러를 같은 프로세스에서 실행하는 시연용 콘솔. */
 public class ProjectManagementConsole {
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
-    private final Scanner scanner = new Scanner(System.in);
+    private final ProjectManagementClientView view = new ProjectManagementClientView(
+            new ConsoleInput(new Scanner(System.in)), ImageFileService::readImage);
     private final UserService login;
-    private final ProjectRegistrationService registrations;
-    private final RewardManagementService rewards;
-    private final ProjectManagementService projects;
-    private final ProjectApprovalService approvals;
+    private final ProjectManagementHandler handler;
     private UserDTO currentUser;
 
     public ProjectManagementConsole(DataSource source) {
-        ProjectDAO projectDAO = new ProjectDAO();
-        RewardDAO rewardDAO = new RewardDAO();
-        ProjectImageDAO imageDAO = new ProjectImageDAO();
-        ProjectApprovalDAO approvalDAO = new ProjectApprovalDAO();
         login = new UserService(source, new UserDAO());
-        registrations = new ProjectRegistrationService(source, projectDAO, imageDAO, rewardDAO, approvalDAO);
-        rewards = new RewardManagementService(source, projectDAO, rewardDAO, approvalDAO);
-        projects = new ProjectManagementService(source, projectDAO, imageDAO, approvalDAO);
-        approvals = new ProjectApprovalService(source, projectDAO, imageDAO, rewardDAO, approvalDAO);
+        handler = new ProjectManagementHandler(source);
     }
 
     public static void main(String[] args) {
-        new ProjectManagementConsole(PooledDataSource.getDataSource()).run();
+        DataSource source = PooledDataSource.getDataSource();
+        ProjectManagementConsole console = new ProjectManagementConsole(source);
+        // 팀 서버가 이미 주기 작업을 실행 중이면 옵션 없이 시작한다.
+        if (Arrays.asList(args).contains("--schedule")) {
+            FundingResultService funding = new FundingResultService(source, new FundingResultDAO());
+            try (ScheduledExecutorService scheduler = funding.startAutomaticFinalization(5)) {
+                System.out.println("예약 시작과 마감 여부를 5초 간격으로 확인합니다.");
+                console.run();
+            }
+        } else {
+            console.run();
+        }
     }
 
     public void run() {
         System.out.println("프로젝트 등록·리워드·심사 기능 검사 (자동 데이터 생성 없음)");
         while (true) {
-            if (currentUser == null) {
-                System.out.println("\n1. 로그인  0. 종료");
-                switch (input("선택")) {
-                    case "1" -> {
-                        try { signIn(); }
-                        catch (Exception e) {
-                            System.out.println("로그인 처리에 실패했습니다. DB 연결을 확인해 주세요.");
-                            e.printStackTrace(System.err);
-                        }
-                    }
-                    case "0" -> { return; }
-                    default -> System.out.println("번호를 다시 선택해 주세요.");
-                }
-                continue;
-            }
             try {
-                if ("maker".equals(currentUser.getRole())) makerMenu();
-                else if ("admin".equals(currentUser.getRole())) adminMenu();
-                else {
+                if (currentUser == null) {
+                    System.out.println("\n1. 로그인  0. 종료");
+                    switch (view.line("선택")) {
+                        case "1" -> signIn();
+                        case "0" -> { return; }
+                        default -> System.out.println("번호를 다시 선택해 주세요.");
+                    }
+                } else if ("maker".equals(currentUser.getRole())) {
+                    makerMenu();
+                } else if ("admin".equals(currentUser.getRole())) {
+                    adminMenu();
+                } else {
                     System.out.println("메이커와 관리자 기능만 검사할 수 있습니다.");
                     currentUser = null;
                 }
             } catch (BusinessException e) {
-                System.out.printf("실패 [%d] %s%n", e.getErrorCode().getCode(), e.getMessage());
-            } catch (Exception e) {
-                // 내부 SQL·파일 경로 등은 서비스 오류로 분리한다. 콘솔은 개발용이므로 원인도 남긴다.
-                System.out.println("처리 중 오류가 발생했습니다. 개발 로그를 확인해 주세요.");
-                e.printStackTrace(System.err);
+                System.out.println(e.getMessage());
+            } catch (NumberFormatException | ArithmeticException e) {
+                System.out.println("입력한 정수의 형식과 범위를 확인해 주세요.");
+            } catch (DateTimeParseException e) {
+                System.out.println("유효한 날짜와 시각을 yyyy-MM-dd HH:mm 형식으로 입력해 주세요.");
+            } catch (IOException | InvalidPathException e) {
+                System.out.println("이미지 파일과 경로를 확인해 주세요.");
+            } catch (NoSuchElementException e) {
+                return;
+            } catch (RuntimeException e) {
+                System.out.println("처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
             }
         }
     }
 
     private void signIn() {
-        String id = input("로그인 ID");
-        String password = input("비밀번호");
-        currentUser = login.login(id, password);
+        currentUser = login.login(view.line("로그인 ID"), view.line("비밀번호"));
         System.out.println(currentUser == null ? "로그인에 실패했습니다." : "로그인 완료: " + currentUser.getRole());
     }
 
     private void makerMenu() throws IOException {
-        System.out.println("""
-                \n[메이커]
-                1. 프로젝트 등록(+대표 이미지)   2. 리워드 등록   3. 프로젝트 심사 신청
-                4. 내 프로젝트 조회            5. 리워드 조회   6. 심사 결과 조회
-                7. 프로젝트 수정              8. 리워드 수정   9. 리워드 삭제
-                10. 이미지 교체              11. 승인 후 일정 등록  12. 이미지 다운로드 검증
-                0. 로그아웃
-                """);
-        switch (input("선택")) {
-            case "1" -> {
-                ProjectDTO form = projectForm(null);
-                byte[] image = ImageFileService.readImage(Path.of(input("대표 이미지 파일 경로")));
-                System.out.println("등록 완료 / projectId = " + registrations.registerProject(currentUser, form, image));
-            }
-            case "2" -> {
-                long projectId = number("프로젝트 ID");
-                RewardDTO reward = rewardForm(null);
-                System.out.println("등록 완료 / rewardId = " + rewards.registerReward(currentUser, projectId, reward));
-            }
-            case "3" -> System.out.println("심사 신청 완료 / approvalId = "
-                    + registrations.submitForReview(currentUser, number("프로젝트 ID")));
-            case "4" -> projects.listMyProjects(currentUser).forEach(p -> System.out.printf(
-                    "#%d %s | 심사: %s | 진행: %s%n", p.getProjectId(), p.getTitle(),
-                    p.getApprovalStatus(), p.getProgressStatus()));
-            case "5" -> rewards.listRewards(currentUser, number("프로젝트 ID")).forEach(r -> System.out.printf(
-                    "#%d %s | %,d원 | 수량 %d%n", r.getRewardId(), r.getTitle(), r.getPrice(), r.getTotalCount()));
-            case "6" -> {
-                ProjectApprovalDTO a = registrations.findLatestReview(currentUser, number("프로젝트 ID"));
-                System.out.println(a == null ? "아직 심사를 신청하지 않았습니다."
-                        : "심사 상태: " + a.getProjectStatus() + ", 거절 사유: " + a.getRejectReason());
-            }
-            case "7" -> {
-                long projectId = number("프로젝트 ID");
-                ProjectDTO old = myProject(projectId);
-                projects.updateProject(currentUser, projectId, projectForm(old));
-                System.out.println("프로젝트 수정 완료");
-            }
-            case "8" -> {
-                long projectId = number("프로젝트 ID");
-                long rewardId = number("리워드 ID");
-                RewardDTO old = rewards.listRewards(currentUser, projectId).stream()
-                        .filter(r -> rewardId == r.getRewardId()).findFirst().orElse(null);
-                if (old == null) { System.out.println("리워드를 찾을 수 없습니다."); break; }
-                rewards.updateReward(currentUser, projectId, rewardId, rewardForm(old));
-                System.out.println("리워드 수정 완료");
-            }
-            case "9" -> {
-                rewards.deleteReward(currentUser, number("프로젝트 ID"), number("리워드 ID"));
-                System.out.println("리워드 삭제 완료");
-            }
-            case "10" -> {
-                long id = number("프로젝트 ID");
-                projects.replaceThumbnail(currentUser, id, ImageFileService.readImage(Path.of(input("새 이미지 경로"))));
-                System.out.println("대표 이미지 교체 완료");
-            }
-            case "11" -> {
-                long id = number("프로젝트 ID");
-                projects.registerSchedule(currentUser, id, date("예정 결제일"), date("배송 시작일"));
-                System.out.println("일정 등록 완료");
-            }
-            case "12" -> {
-                long id = number("프로젝트 ID");
-                Path original = Path.of(input("업로드했던 원본 이미지 경로"));
-                Path destination = Path.of(input("다른 폴더의 저장 경로(파일명 포함)"));
-                byte[] saved = projects.getThumbnail(currentUser, id);
-                if (saved == null) { System.out.println("등록된 대표 이미지가 없습니다."); break; }
-                System.out.println("원본과 같은가: " + ImageFileService.downloadAndVerify(saved, original, destination));
-            }
+        switch (view.makerMenu()) {
+            case "1" -> display(handler.registerProject(currentUser, view.registerProject()),
+                    dto -> System.out.println("등록 완료 / projectId = " + dto.projectId()));
+            case "2" -> display(handler.registerReward(currentUser,
+                    new RegisterRewardRequest(view.projectId(), view.rewardForm(null))),
+                    dto -> System.out.println("등록 완료 / rewardId = " + dto.rewardId()));
+            case "3" -> display(handler.submitForReview(currentUser, new SubmitForReviewRequest(view.projectId())),
+                    dto -> System.out.println("심사 신청 완료 / approvalId = " + dto.approvalId()));
+            case "4" -> display(handler.findByMaker(currentUser, new FindByMakerRequest()), view::showProjects);
+            case "5" -> display(handler.listRewards(currentUser, new ListRewardsRequest(view.projectId())),
+                    view::showRewards);
+            case "6" -> display(handler.findLatestReview(currentUser, new FindLatestReviewRequest(view.projectId())),
+                    view::showReview);
+            case "7" -> editProject();
+            case "8" -> editReward();
+            case "9" -> showResult(handler.deleteReward(currentUser,
+                    new DeleteRewardRequest(view.projectId(), view.id("리워드 ID"))));
+            case "10" -> showResult(handler.replaceThumbnail(currentUser, view.replaceThumbnail()));
+            case "11" -> showResult(handler.registerSchedule(currentUser, view.registerSchedule()));
+            case "12" -> verifyThumbnail();
             case "0" -> currentUser = null;
             default -> System.out.println("번호를 다시 선택해 주세요.");
         }
+    }
+
+    private void editProject() {
+        long projectId = view.projectId();
+        if (projectId <= 0) {
+            ResultView.error(ErrorCode.INVALID_INPUT);
+            return;
+        }
+        // 4번과 같은 본인 목록으로 수정 화면을 채운다. 저장 시 소유권과 심사 상태를 다시 검사한다.
+        display(handler.findByMaker(currentUser, new FindByMakerRequest()), list -> {
+            var old = list.items().stream().filter(p -> p.projectId() == projectId).findFirst();
+            if (old.isEmpty()) {
+                ResultView.error(ErrorCode.PROJECT_NOT_FOUND);
+                return;
+            }
+            showResult(handler.updateProject(currentUser,
+                    new UpdateProjectRequest(projectId, view.projectForm(old.get()))));
+        });
+    }
+
+    private void editReward() throws IOException {
+        long projectId = view.projectId();
+        long rewardId = view.id("리워드 ID");
+        var result = handler.listRewards(currentUser, new ListRewardsRequest(projectId));
+        if (!result.isSuccess()) {
+            ResultView.error(result.getErrorCode());
+            return;
+        }
+        var old = result.getBody().items().stream().filter(r -> r.rewardId() == rewardId).findFirst();
+        if (old.isEmpty()) {
+            ResultView.error(ErrorCode.REWARD_NOT_FOUND);
+            return;
+        }
+        showResult(handler.updateReward(currentUser,
+                new UpdateRewardRequest(projectId, rewardId, view.rewardForm(old.get()))));
+    }
+
+    private void verifyThumbnail() throws IOException {
+        var result = handler.getThumbnail(currentUser, new GetThumbnailRequest(view.projectId()));
+        if (!result.isSuccess()) {
+            ResultView.error(result.getErrorCode());
+            return;
+        }
+        byte[] saved = result.getBody().imgBlob();
+        if (saved == null) {
+            System.out.println("등록된 대표 이미지가 없습니다.");
+            return;
+        }
+        Path original = Path.of(view.line("업로드했던 원본 이미지 경로"));
+        Path destination = Path.of(view.line("다른 폴더의 저장 경로(파일명 포함)"));
+        System.out.println("원본 일치 여부 " + ImageFileService.downloadAndVerify(saved, original, destination));
     }
 
     private void adminMenu() {
-        System.out.println("\n[관리자] 1. 심사 대기 목록  2. 승인  3. 거절  0. 로그아웃");
-        switch (input("선택")) {
-            case "1" -> approvals.pendingProjects(currentUser).forEach(p -> System.out.printf(
-                    "프로젝트 #%d | %s | 메이커 #%d | 신청일 %s%n",
-                    p.projectId(), p.title(), p.makerId(), p.submittedAt()));
-            case "2" -> {
-                approvals.approveProject(currentUser, number("승인할 프로젝트 ID"));
-                System.out.println("프로젝트 승인 완료");
-            }
-            case "3" -> {
-                long id = number("거절할 프로젝트 ID");
-                approvals.rejectProject(currentUser, id, input("거절 사유"));
-                System.out.println("프로젝트 거절 완료");
-            }
+        switch (view.adminMenu()) {
+            case "1" -> display(handler.pendingProjects(currentUser, new PendingProjectsRequest()), view::showPending);
+            case "2" -> showResult(handler.approveProject(currentUser,
+                    new ApproveProjectRequest(view.id("승인할 프로젝트 ID"))));
+            case "3" -> showResult(handler.rejectProject(currentUser,
+                    new RejectProjectRequest(view.id("거절할 프로젝트 ID"), view.line("거절 사유"))));
             case "0" -> currentUser = null;
             default -> System.out.println("번호를 다시 선택해 주세요.");
         }
     }
 
-    private ProjectDTO myProject(long id) {
-        return projects.listMyProjects(currentUser).stream()
-                .filter(p -> p.getProjectId() == id).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("내 프로젝트가 아닙니다: " + id));
+    private static <T> void display(HandlerResult<T> result, Consumer<T> showBody) {
+        if (result.isSuccess()) showBody.accept(result.getBody());
+        else ResultView.error(result.getErrorCode());
     }
 
-    private ProjectDTO projectForm(ProjectDTO old) {
-        ProjectDTO p = new ProjectDTO();
-        p.setTitle(text("프로젝트 제목", old == null ? null : old.getTitle()));
-        p.setSubtitle(text("부제목", old == null ? null : old.getSubtitle()));
-        p.setIntroduction(text("소개", old == null ? null : old.getIntroduction()));
-        p.setItemInfo(text("선물/상품 정보", old == null ? null : old.getItemInfo()));
-        p.setGoalAmount(longValue("목표 금액", old == null ? null : old.getGoalAmount()));
-        p.setCategory(text("카테고리(팀 DB ENUM 값)", old == null ? null : old.getCategory()));
-        p.setFundingStartAt(dateValue("펀딩 시작일", old == null ? null : old.getFundingStartAt()));
-        p.setFundingEndAt(dateValue("펀딩 종료일", old == null ? null : old.getFundingEndAt()));
-        return p;
-    }
-
-    private RewardDTO rewardForm(RewardDTO old) throws IOException {
-        RewardDTO r = new RewardDTO();
-        r.setTitle(text("리워드 이름", old == null ? null : old.getTitle()));
-        r.setContent(text("리워드 설명", old == null ? null : old.getContent()));
-        r.setTotalCount(Math.toIntExact(longValue("제공 수량", old == null ? null : old.getTotalCount().longValue())));
-        r.setPrice(longValue("가격", old == null ? null : old.getPrice()));
-        String path = input("리워드 이미지 파일 경로" + (old == null ? "" : " (빈칸이면 기존 이미지)"));
-        r.setImgBlob(path.isEmpty() && old != null ? old.getImgBlob() : ImageFileService.readImage(Path.of(path)));
-        return r;
-    }
-
-    private String input(String label) {
-        System.out.print(label + ": ");
-        return scanner.nextLine().trim();
-    }
-
-    private String text(String label, String previous) {
-        String entered = input(label + (previous == null ? "" : " [현재: " + previous + "]"));
-        return entered.isEmpty() && previous != null ? previous : entered;
-    }
-
-    private long number(String label) { return Long.parseLong(input(label)); }
-
-    private Long longValue(String label, Long previous) {
-        String entered = input(label + (previous == null ? "" : " [현재: " + previous + "]"));
-        return entered.isEmpty() && previous != null ? previous : Long.parseLong(entered);
-    }
-
-    private LocalDateTime date(String label) { return LocalDateTime.parse(input(label + " (yyyy-MM-dd HH:mm)"), DATE); }
-
-    private LocalDateTime dateValue(String label, LocalDateTime previous) {
-        String entered = input(label + " (yyyy-MM-dd HH:mm)" + (previous == null ? "" : " [현재: " + previous.format(DATE) + "]"));
-        return entered.isEmpty() && previous != null ? previous : LocalDateTime.parse(entered, DATE);
+    private static void showResult(HandlerResult<ResultDTO> result) {
+        display(result, body -> ResultView.success(result.getSuccessCode()));
     }
 }

@@ -1,12 +1,18 @@
 package client.view;
 
 import global.protocol.type.DetailAction;
+import global.protocol.dto.GetProjectImageRequest;
+import global.protocol.dto.GetRewardImageRequest;
+import global.protocol.dto.ProjectImageResponse;
+import global.protocol.dto.RewardImageResponse;
 import global.protocol.dto.ProjectDetailRequest;
 import global.protocol.dto.ProjectDetailResponse;
 import global.protocol.dto.item.RewardItem;
 
 import java.text.DecimalFormat;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * [클라이언트] 프로젝트 상세보기 화면
@@ -15,16 +21,22 @@ import java.util.List;
  * 다음 메뉴는 서버가 보낸 availableActions 로 만든다. (유저 유형별로 다름)
  *  - 서포터           : 리워드 신청(진행 중일 때) / 좋아요 / 돌아가기
  *  - 프로젝트 메이커  : 리뷰 보기(마감일 때) / 돌아가기
- *  - 그 외            : 돌아가기
+ *  - 공통            : 리워드 사진 보기(목록이 있을 때) / 프로젝트 대표 사진 보기 / 돌아가기
  */
 public class ProjectDetailClientView {
 
     private static final DecimalFormat MONEY = new DecimalFormat("#,##0");
 
     private final ConsoleInput in;
+    private final BiConsumer<String, byte[]> preview;
 
     public ProjectDetailClientView(ConsoleInput in) {
+        this(in, PhotoViewer::show);
+    }
+
+    ProjectDetailClientView(ConsoleInput in, BiConsumer<String, byte[]> preview) {
         this.in = in;
+        this.preview = preview;
     }
 
     // 목록 화면에서 고른 프로젝트로 상세보기 요청을 만든다
@@ -83,6 +95,39 @@ public class ProjectDetailClientView {
                     isSoldOut(r) ? "소진" : "신청 가능");
         }
         rewards.print();
+    }
+
+    // 화면의 번호는 이 목록에서만 유효하다. 서버에는 선택한 행의 실제 rewardId를 보낸다.
+    public void browseRewardImages(ProjectDetailResponse detail,
+                                   Function<GetRewardImageRequest, RewardImageResponse> request) {
+        List<RewardItem> items = detail.getRewards();
+        if (items.isEmpty()) {
+            System.out.println("등록된 리워드가 없습니다.");
+            return;
+        }
+        TablePrinter choices = new TablePrinter("번호", "리워드", "내용", "가격").alignRight(0, 3);
+        for (int i = 0; i < items.size(); i++) {
+            RewardItem item = items.get(i);
+            choices.addRow(i + 1, item.getRewardName(), item.getContent(), MONEY.format(item.getPrice()) + "원");
+        }
+        while (true) {
+            System.out.println("\n[리워드 사진 보기]");
+            choices.print();
+            int number = in.number("사진을 볼 번호 (0: 상세보기로 돌아가기): ", 0, items.size());
+            if (number == 0) return;
+
+            RewardItem item = items.get(number - 1);
+            RewardImageResponse photo = request.apply(new GetRewardImageRequest(
+                    detail.getProjectId(), item.getRewardId()));
+            // 실패 메시지는 다른 상세 메뉴와 똑같이 호출부에서 출력한다.
+            if (photo != null) preview.accept("리워드 사진 · " + item.getRewardName(), photo.imgBlob());
+        }
+    }
+
+    public void showProjectImage(ProjectDetailResponse detail,
+                                 Function<GetProjectImageRequest, ProjectImageResponse> request) {
+        ProjectImageResponse photo = request.apply(new GetProjectImageRequest(detail.getProjectId()));
+        if (photo != null) preview.accept("프로젝트 대표 사진 · " + detail.getTitle(), photo.imgBlob());
     }
 
     static boolean isSoldOut(RewardItem r) {
